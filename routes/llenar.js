@@ -1,0 +1,117 @@
+// Rutas PÚBLICAS para los responsables que entran con el QR.
+// No necesitan usuario: el enlace (token largo y aleatorio) es su llave y
+// solo abre SU sección de SU incidente.
+const express = require("express");
+const Incidente = require("../models/Incidente");
+const Catalogo = require("../models/Catalogo");
+const { obtenerFormulario, calcularAvance } = require("../config/formularios");
+const { limpiarDatos } = require("../utils/limpiarDatos");
+const { subirImagen } = require("../utils/subidas");
+
+const router = express.Router();
+
+function tokenValido(t) {
+  return typeof t === "string" && /^[A-Za-z0-9_-]{20,60}$/.test(t);
+}
+
+async function buscarPorToken(token, proyeccionExtra = {}) {
+  if (!tokenValido(token)) return null;
+  const inc = await Incidente.findOne(
+    { "asignaciones.token": token },
+    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
+  ).lean();
+  if (!inc || !inc.asignaciones?.length) return null;
+  return { inc, a: inc.asignaciones[0] };
+}
+
+router.get("/:token", async (req, res, next) => {
+  try {
+    const r = await buscarPorToken(req.params.token, { victimas: 1 });
+    if (!r) return res.status(404).json({ error: "Este enlace no es válido o ya fue reemplazado. Pide el QR nuevo al administrador." });
+    const { inc, a } = r;
+    const f = obtenerFormulario(a.formulario);
+    if (!a.abiertoPrimeraVez) {
+      await Incidente.updateOne({ _id: inc._id, "asignaciones._id": a._id }, { $set: { "asignaciones.$.abiertoPrimeraVez": new Date() } });
+    }
+    res.json({
+      incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio },
+      asignacion: { formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, estado: a.estado, version: a.version, datos: a.datos || {}, actualizado: a.actualizado },
+      formulario: f,
+      victimas: f?.recibeTriage ? inc.victimas || [] : undefined,
+      soloLectura: inc.estado !== "activo" || a.estado === "terminado",
+    });
+  } catch (err) { next(err); }
+});
+
+// Guarda (autoguardado o "terminar"). Solo toca ESTA sección.
+router.put("/:token", async (req, res, next) => {
+  try {
+    const token = req.params.token;
+    const r = await buscarPorToken(token);
+    if (!r) return res.status(404).json({ error: "Enlace no válido." });
+    const { inc, a } = r;
+    if (inc.estado !== "activo") return res.status(423).json({ error: "El reporte ya fue cerrado por la administración; solo se puede consultar." });
+    if (a.estado === "terminado") return res.status(423).json({ error: "Esta sección ya se marcó como terminada. Pide a la administración que la reabra si necesitas cambiarla." });
+
+    const datos = limpiarDatos(a.formulario, req.body.datos);
+    const terminar = req.body.terminar === true;
+    const versionCliente = Number.isFinite(Number(req.body.version)) ? Number(req.body.version) : 0;
+    const avance = calcularAvance(a.formulario, datos);
+    const ahora = new Date();
+
+    const set = {
+      "asignaciones.$.datos": datos,
+      "asignaciones.$.avance": avance,
+      "asignaciones.$.actualizado": ahora,
+      "asignaciones.$.estado": terminar ? "terminado" : "en_proceso",
+    };
+    if (terminar) set["asignaciones.$.terminadoEn"] = ahora;
+
+    // Solo se guarda si nadie más guardó esta misma sección desde que la
+    // abriste (por si dos celulares abrieron el mismo QR).
+    const resultado = await Incidente.updateOne(
+      { _id: inc._id, estado: "activo", asignaciones: { $elemMatch: { token, version: versionCliente, estado: { $ne: "terminado" } } } },
+      {
+        $set: set,
+        $inc: { "asignaciones.$.version": 1 },
+        ...(terminar ? { $push: { bitacora: { quien: a.responsable?.nombre || "Responsable", accion: `Terminó ${a.formulario}${a.etiqueta ? " — " + a.etiqueta : ""}` } } } : {}),
+      }
+    );
+    if (!resultado.modifiedCount) {
+      const actual = await buscarPorToken(token);
+      return res.status(409).json({
+        error: "Otra persona guardó cambios en esta misma sección desde otro celular. Se cargará la versión más reciente.",
+        version: actual?.a?.version, datos: actual?.a?.datos,
+      });
+    }
+    res.json({ ok: true, version: versionCliente + 1, avance, estado: set["asignaciones.$.estado"], guardado: ahora });
+  } catch (err) { next(err); }
+});
+
+// Fotos / croquis
+router.post("/:token/imagen", async (req, res, next) => {
+  const r = await buscarPorToken(req.params.token).catch(() => null);
+  if (!r) return res.status(404).json({ error: "Enlace no válido." });
+  if (r.inc.estado !== "activo") return res.status(423).json({ error: "El reporte está cerrado." });
+  subirImagen.single("imagen")(req, res, (err) => {
+    if (err) return next(err);
+    if (!req.file) return res.status(400).json({ error: "No llegó ninguna imagen." });
+    res.json({ url: `/uploads/sci/${req.file.filename}` });
+  });
+});
+
+// Sugerencias de catálogos (hospitales, unidades, personal) que vienen de SQL Server
+router.get("/:token/catalogo/:tipo", async (req, res, next) => {
+  try {
+    const r = await buscarPorToken(req.params.token);
+    if (!r) return res.status(404).json({ error: "Enlace no válido." });
+    const filtro = { tipo: String(req.params.tipo).slice(0, 40) };
+    if (req.query.q) filtro.texto = new RegExp(String(req.query.q).slice(0, 60).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    // Primero lo de su delegación, luego lo del resto del estado
+    const lista = await Catalogo.find(filtro).limit(40).lean();
+    lista.sort((x, y) => (y.delegacion === r.inc.delegacion) - (x.delegacion === r.inc.delegacion) || x.texto.localeCompare(y.texto));
+    res.json(lista.slice(0, 20).map((c) => ({ texto: c.texto, datos: c.datos })));
+  } catch (err) { next(err); }
+});
+
+module.exports = router;

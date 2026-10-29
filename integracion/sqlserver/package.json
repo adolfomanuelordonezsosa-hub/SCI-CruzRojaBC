@@ -1,0 +1,8 @@
+{
+  "name": "sci-sincronizador-sqlserver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Corre en la computadora que tiene SQL Server: manda catálogos al SCI web y baja el respaldo de reportes.",
+  "scripts": { "sincronizar": "node sincronizar.js" },
+  "dependencies": { "mssql": "^11.0.1" }
+}

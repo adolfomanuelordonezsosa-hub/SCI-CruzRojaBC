@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel — Sistema de Comando de Incidentes</title>
+  <link rel="icon" href="/img/logo-crm.png">
+  <link rel="stylesheet" href="/css/sci.css">
+</head>
+<body>
+  <header class="barra">
+    <img src="/img/logo-crm.png" alt="Cruz Roja Mexicana">
+    <h1>SISTEMA DE COMANDO DE INCIDENTES</h1>
+    <div class="quien"><b id="quienNombre"></b><br><small id="quienRol"></small></div>
+    <button class="btn btn-chico" id="btnSalir">Salir</button>
+  </header>
+
+  <main class="contenedor">
+    <nav class="menu-principal">
+      <button class="menu-tarjeta" data-vista="crear">
+        <span class="menu-icono" style="background:#fde8eb;color:#c8102e">＋</span>
+        <span><b>Crear reporte</b><small>Nuevo incidente y responsables</small></span>
+      </button>
+      <button class="menu-tarjeta" data-vista="activos">
+        <span class="menu-icono" style="background:#fff1e6;color:#f26a1b">⚠</span>
+        <span><b>Reportes activos</b><small>Progreso en tiempo real</small></span>
+        <span class="contador" id="cuentaActivos">–</span>
+      </button>
+      <button class="menu-tarjeta" data-vista="historico">
+        <span class="menu-icono" style="background:#e9eef6;color:#1f4f99">🗂</span>
+        <span><b>Histórico de reportes</b><small>Consultar y descargar</small></span>
+        <span class="contador" id="cuentaCerrados" style="color:#1f4f99">–</span>
+      </button>
+    </nav>
+    <div class="menu-secundario soloAdmin oculto">
+      <button class="btn btn-borde btn-chico" data-vista="usuarios">👥 Usuarios</button>
+      <button class="btn btn-borde btn-chico" data-vista="integracion">🔌 Integraciones (API / SQL Server)</button>
+    </div>
+
+    <!-- ===================================================== CREAR -->
+    <section class="panel vista" id="vista-crear">
+      <h2>Crear reporte de incidente</h2>
+      <p class="ayuda">Llena los datos generales, elige qué formularios SCI se usarán y quién es responsable de cada uno. Al guardar se genera un QR por sección para mandarlo a cada responsable.</p>
+      <form id="formCrear">
+        <div class="rejilla">
+          <label class="campo c4"><span>Nombre del incidente *</span><input type="text" id="cNombre" required maxlength="200" placeholder="Ej. Choque múltiple Blvd. 2000 km 12"></label>
+          <label class="campo c2"><span>Prioridad</span>
+            <select id="cPrioridad"><option>Crítica</option><option selected>Alta</option><option>Media</option><option>Baja</option></select>
+          </label>
+          <label class="campo c2"><span>Tipo de incidente</span><select id="cTipo"></select></label>
+          <label class="campo c2"><span>Delegación *</span><select id="cDelegacion"></select></label>
+          <label class="campo c2"><span>Lugar</span><input type="text" id="cLugar" maxlength="300" placeholder="Dirección o referencia"></label>
+          <label class="campo c6"><span>Descripción inicial</span><textarea id="cDescripcion" maxlength="3000" placeholder="Qué pasó, qué se sabe hasta ahora"></textarea></label>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin:6px 0 10px;flex-wrap:wrap">
+          <h3 style="margin:0;font-size:1rem">Secciones del SCI y responsables</h3>
+          <span class="ayuda">Puedes dejar el responsable vacío y ponerlo después.</span>
+          <button type="button" class="btn btn-borde btn-chico" id="btnTodas" style="margin-left:auto">Marcar todas</button>
+        </div>
+        <div class="secciones-crear" id="seccionesCrear"></div>
+
+        <p class="error" id="errorCrear"></p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px">
+          <button class="btn btn-rojo" type="submit" id="btnCrear">Crear reporte y generar QR</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===================================================== ACTIVOS -->
+    <section class="panel vista oculto" id="vista-activos">
+      <h2>Reportes activos</h2>
+      <p class="ayuda">Se actualiza solo cada 15 segundos. Toca un reporte para ver sus secciones, QR y avance.</p>
+      <div class="filtros">
+        <input type="search" id="fActivosQ" placeholder="Buscar por nombre, folio o lugar">
+        <select id="fActivosDel" class="soloAdminInline"></select>
+      </div>
+      <div class="lista-incidentes" id="listaActivos"></div>
+    </section>
+
+    <!-- ===================================================== HISTÓRICO -->
+    <section class="panel vista oculto" id="vista-historico">
+      <h2>Histórico de reportes</h2>
+      <p class="ayuda">Reportes cerrados. Puedes descargar el Word completo de cada uno.</p>
+      <div class="filtros">
+        <input type="search" id="fHistQ" placeholder="Buscar por nombre, folio o lugar">
+        <select id="fHistDel" class="soloAdminInline"></select>
+        <select id="fHistEstado"><option value="cerrado">Solo cerrados</option><option value="">Todos (activos y cerrados)</option></select>
+        <input type="date" id="fHistDesde" title="Desde">
+        <input type="date" id="fHistHasta" title="Hasta">
+      </div>
+      <div class="lista-incidentes" id="listaHistorico"></div>
+    </section>
+
+    <!-- ===================================================== USUARIOS -->
+    <section class="panel vista oculto" id="vista-usuarios">
+      <h2>Usuarios del sistema</h2>
+      <p class="ayuda"><b>Administrador:</b> ve todo el estado, maneja usuarios, borra y reabre reportes. <b>Subadministrador:</b> solo su delegación; crea reportes, asigna responsables, cierra y descarga.</p>
+      <form id="formUsuario" class="rejilla" style="margin-bottom:14px">
+        <label class="campo c2"><span>Nombre completo</span><input type="text" id="uNombre" required></label>
+        <label class="campo c2"><span>Usuario</span><input type="text" id="uUsuario" required autocapitalize="none"></label>
+        <label class="campo c2"><span>Contraseña (mín. 6)</span><input type="text" id="uPassword" required minlength="6"></label>
+        <label class="campo c2"><span>Rol</span><select id="uRol"><option value="subadmin">Subadministrador</option><option value="admin">Administrador</option></select></label>
+        <label class="campo c2"><span>Delegación</span><select id="uDelegacion"></select></label>
+        <div class="c2" style="display:flex;align-items:flex-end;padding-bottom:14px"><button class="btn btn-rojo btn-bloque">Agregar usuario</button></div>
+      </form>
+      <p class="error" id="errorUsuario"></p>
+      <div class="tabla-scroll"><table class="tabla" id="tablaUsuarios"></table></div>
+    </section>
+
+    <!-- ===================================================== INTEGRACIÓN -->
+    <section class="panel vista oculto" id="vista-integracion">
+      <h2>Integraciones</h2>
+      <p class="ayuda">Datos que llegan desde SQL Server y la API para la app de triage.</p>
+      <h3 style="font-size:1rem">Catálogos sincronizados desde SQL Server</h3>
+      <div class="tabla-scroll"><table class="tabla" id="tablaCatalogos"></table></div>
+      <h3 style="font-size:1rem;margin-top:22px">API para la app de triage</h3>
+      <p class="ayuda">Dirección base: <code id="urlApi"></code> — cabecera <code>x-api-key</code>. Ver el archivo <b>API_TRIAGE.md</b> del proyecto para los ejemplos completos.</p>
+      <div class="tabla-scroll"><table class="tabla">
+        <tr><th>Método</th><th>Ruta</th><th>Para qué</th></tr>
+        <tr><td>GET</td><td><code>/api/v1/incidentes</code></td><td>Lista de incidentes activos (la app elige a cuál mandar)</td></tr>
+        <tr><td>POST</td><td><code>/api/v1/incidentes/{folio}/victimas</code></td><td>Manda víctimas con su triage → aparecen en el SCI-207</td></tr>
+        <tr><td>PUT</td><td><code>/api/v1/catalogos/{tipo}</code></td><td>SQL Server manda hospitales, unidades, personal, canales</td></tr>
+        <tr><td>GET</td><td><code>/api/v1/respaldo/incidentes?desde=</code></td><td>SQL Server descarga el respaldo de los reportes</td></tr>
+      </table></div>
+    </section>
+  </main>
+
+  <!-- ===================================================== MODAL DETALLE -->
+  <div class="modal-fondo oculto" id="modalDetalle">
+    <div class="modal">
+      <div class="modal-cab">
+        <div>
+          <div class="ayuda" id="detFolio"></div>
+          <h2 id="detNombre"></h2>
+          <div class="inc-meta" id="detMeta" style="margin-top:4px"></div>
+        </div>
+        <button class="cerrar" data-cerrar="modalDetalle" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-cuerpo">
+        <div class="resumen-inc" id="detResumen"></div>
+        <div class="pestanas" id="detPestanas">
+          <button class="activa" data-pest="secciones">Secciones y QR</button>
+          <button data-pest="victimas">Víctimas (triage)</button>
+          <button data-pest="bitacora">Bitácora del sistema</button>
+          <button data-pest="datos">Datos generales</button>
+        </div>
+        <div data-pestana="secciones">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" id="detAgregarCaja">
+            <select id="detNuevoForm" style="max-width:320px"></select>
+            <input type="text" id="detNuevoEtiqueta" placeholder="Etiqueta (ej. División A)" style="max-width:220px">
+            <button class="btn btn-borde btn-chico" id="btnAgregarSeccion">+ Agregar sección</button>
+          </div>
+          <div class="tabla-scroll"><table class="tabla" id="detTablaSecciones"></table></div>
+        </div>
+        <div data-pestana="victimas" class="oculto"><div class="tabla-scroll"><table class="tabla" id="detTablaVictimas"></table></div></div>
+        <div data-pestana="bitacora" class="oculto"><div class="tabla-scroll"><table class="tabla" id="detTablaBitacora"></table></div></div>
+        <div data-pestana="datos" class="oculto">
+          <form id="formDatosGen" class="rejilla">
+            <label class="campo c4"><span>Nombre</span><input type="text" id="gNombre"></label>
+            <label class="campo c2"><span>Prioridad</span><select id="gPrioridad"><option>Crítica</option><option>Alta</option><option>Media</option><option>Baja</option></select></label>
+            <label class="campo c3"><span>Tipo</span><select id="gTipo"></select></label>
+            <label class="campo c3"><span>Lugar</span><input type="text" id="gLugar"></label>
+            <label class="campo c6"><span>Descripción</span><textarea id="gDescripcion"></textarea></label>
+            <div class="c6"><button class="btn btn-oscuro">Guardar datos generales</button></div>
+          </form>
+        </div>
+      </div>
+      <div class="modal-pie">
+        <button class="btn btn-peligro soloAdmin oculto" id="btnBorrarInc">Borrar reporte</button>
+        <span style="margin-right:auto"></span>
+        <button class="btn btn-borde" id="btnReabrir">Reabrir reporte</button>
+        <button class="btn btn-oscuro" id="btnCerrarInc">Cerrar reporte</button>
+        <button class="btn btn-rojo" id="btnWordCompleto">⬇ Descargar Word completo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================== MODAL QR -->
+  <div class="modal-fondo oculto" id="modalQR">
+    <div class="modal chico">
+      <div class="modal-cab"><div><div class="ayuda" id="qrFolio"></div><h2 id="qrTitulo"></h2></div><button class="cerrar" data-cerrar="modalQR">×</button></div>
+      <div class="modal-cuerpo qr-caja">
+        <img id="qrImg" alt="Código QR de la sección">
+        <p class="ayuda" id="qrResp"></p>
+        <div class="enlace-copiar"><input type="text" id="qrEnlace" readonly><button class="btn btn-oscuro btn-chico" id="btnCopiar">Copiar</button></div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">
+          <a class="btn btn-verde btn-chico" id="qrWhats" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+          <a class="btn btn-borde btn-chico" id="qrDescargar" download>Descargar QR</a>
+          <a class="btn btn-borde btn-chico" id="qrAbrir" target="_blank" rel="noopener">Abrir formulario</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================== MODAL RESPONSABLE -->
+  <div class="modal-fondo oculto" id="modalResp">
+    <div class="modal chico">
+      <div class="modal-cab"><h2 id="respTitulo">Responsable</h2><button class="cerrar" data-cerrar="modalResp">×</button></div>
+      <form class="modal-cuerpo" id="formResp">
+        <label class="campo"><span>Etiqueta de la sección</span><input type="text" id="rEtiqueta" placeholder="Ej. División A, Grupo Rescate"></label>
+        <label class="campo"><span>Nombre del responsable</span><input type="text" id="rNombre"></label>
+        <label class="campo"><span>Posición SCI</span><input type="text" id="rPosicion"></label>
+        <label class="campo"><span>Teléfono (para WhatsApp)</span><input type="tel" id="rTelefono" placeholder="10 dígitos"></label>
+        <label class="campo"><span>Correo</span><input type="email" id="rCorreo"></label>
+        <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn btn-borde" data-cerrar="modalResp">Cancelar</button><button class="btn btn-rojo">Guardar</button></div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/comun.js"></script>
+  <script src="/js/panel.js"></script>
+</body>
+</html>

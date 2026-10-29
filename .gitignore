@@ -1,0 +1,8 @@
+node_modules/
+.env
+uploads/*
+!uploads/.gitkeep
+integracion/sqlserver/config.json
+*.log
+integracion/sqlserver/node_modules/
+integracion/sqlserver/sincronizacion.log

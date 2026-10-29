@@ -1,0 +1,319 @@
+// =====================================================================
+//  DEFINICIÓN DE LOS FORMULARIOS SCI (NOM-010 / Socorros)
+// ---------------------------------------------------------------------
+//  Todo el sistema (pantallas de llenado, Word final, progreso) se arma
+//  a partir de esta lista. Para agregar un campo o un formulario nuevo
+//  basta con editar este archivo: no hay que tocar las pantallas.
+//
+//  Tipos de campo disponibles:
+//    texto      -> una línea
+//    area       -> varias líneas
+//    numero     -> número
+//    fechahora  -> fecha y hora
+//    seleccion  -> una opción de "opciones"
+//    casillas   -> varias opciones marcables de "opciones"
+//    tabla      -> filas con "columnas" (cada columna tiene tipo propio)
+//    imagen     -> foto / croquis subido desde el celular
+//    firma      -> nombre + firma dibujada con el dedo
+//
+//  "auto": "incidente.nombre" (u otro dato) rellena el campo solo con la
+//  información del incidente y lo deja bloqueado.
+//  "catalogo": "hospitales" sugiere valores que vienen de SQL Server.
+//  "ancho": "medio" pone dos campos lado a lado.
+// =====================================================================
+
+const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
+const FECHA_PREP = (n) => ({ id: "fechaPrep", etiqueta: n ? `${n}. Fecha y hora de preparación` : "Fecha y hora de preparación", tipo: "fechahora", ancho: "medio" });
+const PERIODO = (a, b, c) => [
+  { id: "periodo", etiqueta: `${a}. Periodo Operacional No.`, tipo: "numero", ancho: "tercio" },
+  { id: "periodoInicio", etiqueta: `${b}. Fecha/Hora inicio del periodo`, tipo: "fechahora", ancho: "tercio" },
+  { id: "periodoFin", etiqueta: `${c}. Fecha/Hora fin del periodo`, tipo: "fechahora", ancho: "tercio" },
+];
+
+const FORMULARIOS = [
+  {
+    codigo: "SCI-201",
+    titulo: "Resumen del Incidente",
+    responsableSugerido: "Comandante del Incidente",
+    seccion: "Mando",
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      { id: "lugar", etiqueta: "3. Lugar del Incidente", tipo: "texto", auto: "incidente.lugar" },
+      { id: "naturaleza", etiqueta: "4. Evaluación inicial — Naturaleza del incidente", tipo: "area" },
+      { id: "amenazas", etiqueta: "4. Evaluación inicial — Amenazas presentes", tipo: "area" },
+      { id: "areasAfectadas", etiqueta: "4. Evaluación inicial — Áreas afectadas", tipo: "area" },
+      { id: "aislamiento", etiqueta: "4. Evaluación inicial — Aislamiento perimetral", tipo: "area" },
+      { id: "objetivos", etiqueta: "5. Objetivos operacionales", tipo: "area" },
+      { id: "estrategias", etiqueta: "6. Estrategias", tipo: "area" },
+      { id: "tacticas", etiqueta: "7. Tácticas", tipo: "area" },
+      { id: "ubicacionPC", etiqueta: "8. Ubicación del Puesto de Comando (PC)", tipo: "texto", ancho: "medio" },
+      { id: "ubicacionAE", etiqueta: "9. Ubicación del Área de Espera (AE)", tipo: "texto", ancho: "medio" },
+      { id: "rutaIngreso", etiqueta: "10. Ruta de ingreso", tipo: "texto", ancho: "medio" },
+      { id: "rutaEgreso", etiqueta: "11. Ruta de egreso", tipo: "texto", ancho: "medio" },
+      { id: "mensajeSeguridad", etiqueta: "12. Mensaje general de seguridad", tipo: "area", ancho: "medio" },
+      { id: "canales", etiqueta: "13. Distribución de canales de comunicación", tipo: "area", ancho: "medio" },
+      { id: "croquis", etiqueta: "15. Mapa situacional o croquis del incidente", tipo: "imagen" },
+      { id: "organigrama", etiqueta: "18. Organigrama actual de la estructura", tipo: "imagen" },
+      { id: "firmaCI", etiqueta: "14. Comandante del Incidente (nombre, apellidos y firma)", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-202",
+    titulo: "Plan de Acción del Incidente (PAI)",
+    responsableSugerido: "Jefe de la Sección de Planificación",
+    seccion: "Planificación",
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      ...PERIODO(3, 4, 5),
+      {
+        id: "plan", etiqueta: "6–10. Objetivos, estrategias, tácticas y recursos requeridos", tipo: "tabla",
+        columnas: [
+          { id: "objetivo", etiqueta: "6. Objetivo(s)", tipo: "area" },
+          { id: "estrategia", etiqueta: "7. Estrategia(s)", tipo: "area" },
+          { id: "tactica", etiqueta: "8. Táctica(s)", tipo: "area" },
+          { id: "recursos", etiqueta: "9. Cantidad de recursos (en sitio / por solicitar)", tipo: "texto" },
+          { id: "asignacion", etiqueta: "10. Asignación / Ubicación", tipo: "texto" },
+        ],
+      },
+      { id: "mensajeSeguridad", etiqueta: "11. Mensaje general de seguridad de acuerdo a las amenazas identificadas", tipo: "area" },
+      { id: "pronostico", etiqueta: "12. Pronóstico del tiempo", tipo: "area" },
+      { id: "firmaPrepara", etiqueta: "13. Preparado por Jefe de Planificación (nombre y firma)", tipo: "firma", ancho: "medio" },
+      { id: "firmaAprueba", etiqueta: "14. Aprobado por Comandante del Incidente (firma)", tipo: "firma", ancho: "medio" },
+    ],
+  },
+  {
+    codigo: "SCI-204",
+    titulo: "Asignaciones Tácticas",
+    responsableSugerido: "Jefe de la Sección de Operaciones / Supervisores",
+    seccion: "Operaciones",
+    multiple: true, // se pueden crear varias (una por división / grupo)
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      ...PERIODO(3, 4, 5),
+      {
+        id: "posicion", etiqueta: "6. Posición en la Sección de Operaciones", tipo: "seleccion",
+        opciones: ["Jefe Sección", "Coord. Rama", "Sup. División", "Sup. Grupo", "Líder Fuerza Tarea", "Líder Eq. Intervención", "Líder Recurso Simple", "Encargado"],
+        ancho: "medio",
+      },
+      { id: "puestoEspecifico", etiqueta: "6. Nombre específico del puesto / área", tipo: "texto", ancho: "medio" },
+      {
+        id: "recursos", etiqueta: "7. Recursos asignados y tácticas", tipo: "tabla",
+        columnas: [
+          { id: "responsable", etiqueta: "Nombre del responsable bajo su cargo", tipo: "texto", catalogo: "personal" },
+          { id: "posicion", etiqueta: "Posición a desempeñar", tipo: "texto" },
+          { id: "asignacion", etiqueta: "Asignación táctica", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "Ubicación", tipo: "texto" },
+          { id: "personas", etiqueta: "No. personas a cargo", tipo: "numero" },
+          { id: "observaciones", etiqueta: "Observaciones", tipo: "texto" },
+        ],
+      },
+      { id: "firmaPrepara", etiqueta: "8. Preparado por (nombre y firma)", tipo: "firma", ancho: "medio" },
+      { id: "firmaAprueba", etiqueta: "9. Aprobado por Jefe Sección de Operaciones (firma)", tipo: "firma", ancho: "medio" },
+    ],
+  },
+  {
+    codigo: "SCI-205",
+    titulo: "Plan de Comunicaciones",
+    responsableSugerido: "Líder de la Unidad de Comunicaciones (LUCO)",
+    seccion: "Logística",
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      ...PERIODO(3, 4, 5),
+      {
+        id: "canales", etiqueta: "Distribución de canales de comunicación", tipo: "tabla",
+        columnas: [
+          { id: "sistema", etiqueta: "6. Sistema / Equipo", tipo: "texto" },
+          { id: "canal", etiqueta: "7. Canal", tipo: "texto", catalogo: "canales" },
+          { id: "asignadoA", etiqueta: "8. Asignado a", tipo: "texto", catalogo: "personal" },
+          { id: "ubicacion", etiqueta: "9. Ubicación", tipo: "texto" },
+          { id: "observaciones", etiqueta: "10. Observaciones", tipo: "texto" },
+        ],
+      },
+      { id: "firmaLUCO", etiqueta: "11. Preparado por el LUCO (nombre, apellidos y firma)", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-206",
+    titulo: "Plan Médico",
+    responsableSugerido: "Líder de la Unidad Médica",
+    seccion: "Logística",
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      { id: "preparaNombre", etiqueta: "3. Nombre y posición de quien prepara", tipo: "texto" },
+      { id: "periodo", etiqueta: "4. Periodo Operacional No.", tipo: "numero", ancho: "tercio" },
+      { id: "periodoInicio", etiqueta: "5. Fecha/Hora inicio", tipo: "fechahora", ancho: "tercio" },
+      { id: "periodoFin", etiqueta: "6. Fecha/Hora fin", tipo: "fechahora", ancho: "tercio" },
+      {
+        id: "instalaciones", etiqueta: "A. Instalaciones de asistencia médica en el incidente (UM)", tipo: "tabla",
+        columnas: [
+          { id: "nombre", etiqueta: "7. Nombre", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "8. Ubicación geográfica", tipo: "texto" },
+          { id: "responsable", etiqueta: "9. Responsable y contacto", tipo: "texto" },
+          { id: "servicio", etiqueta: "10. Tipo de servicio que presta", tipo: "texto" },
+          { id: "observaciones", etiqueta: "11. Observaciones", tipo: "texto" },
+        ],
+      },
+      {
+        id: "hospitales", etiqueta: "C. Hospitales de potencial derivación de víctimas", tipo: "tabla",
+        columnas: [
+          { id: "nombre", etiqueta: "17. Nombre hospital", tipo: "texto", catalogo: "hospitales" },
+          { id: "ubicacion", etiqueta: "18. Ubicación geográfica", tipo: "texto" },
+          { id: "responsable", etiqueta: "19. Responsable y contacto", tipo: "texto" },
+          { id: "servicio", etiqueta: "20. Tipo de servicio disponible", tipo: "texto" },
+          { id: "observaciones", etiqueta: "21. Observaciones", tipo: "texto" },
+        ],
+      },
+      { id: "notas", etiqueta: "22. Notas adicionales", tipo: "area" },
+      { id: "firmaUM", etiqueta: "23. Firma del Líder de la Unidad Médica", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-207",
+    titulo: "Registro de Víctimas",
+    responsableSugerido: "Encargado del ACV / Líder de la Unidad Médica",
+    seccion: "Operaciones",
+    recibeTriage: true, // las víctimas que manda la app de triage aparecen aquí solas
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      { id: "lugarRegistro", etiqueta: "2. Lugar de registro", tipo: "seleccion", opciones: ["ACV", "Unidad Médica", "Otro"], ancho: "medio" },
+      { id: "lugarOtro", etiqueta: "2. Otro (especifique)", tipo: "texto", ancho: "medio" },
+      { id: "responsablePosicion", etiqueta: "3. Nombre del responsable de la posición", tipo: "texto" },
+      {
+        id: "pacientes", etiqueta: "Registro de pacientes y clasificación triage", tipo: "tabla",
+        columnas: [
+          { id: "nombre", etiqueta: "4. Nombre del paciente", tipo: "texto" },
+          { id: "sexo", etiqueta: "5. Sexo", tipo: "seleccion", opciones: ["M", "F", "No determinado"] },
+          { id: "edad", etiqueta: "6. Edad", tipo: "texto" },
+          { id: "triage", etiqueta: "7. Clasificación (triage)", tipo: "seleccion", opciones: ["Rojo", "Amarillo", "Verde", "Negro"] },
+          { id: "lugarTraslado", etiqueta: "8. Lugar de traslado / atendido en sitio", tipo: "texto", catalogo: "hospitales" },
+          { id: "trasladadoPor", etiqueta: "9. Trasladado por / no req.", tipo: "texto", catalogo: "unidades" },
+          { id: "fechaHora", etiqueta: "10. Fecha y hora", tipo: "fechahora" },
+        ],
+      },
+      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Encargado del ACV y/o Líder de la Unidad Médica)", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-211",
+    titulo: "Registro y Control de Recursos",
+    responsableSugerido: "Líder de la Unidad de Recursos / Registrador",
+    seccion: "Planificación",
+    campos: [
+      { ...NOMBRE },
+      FECHA_PREP(null),
+      { id: "lugarRegistro", etiqueta: "Lugar de registro", tipo: "seleccion", opciones: ["Área de Espera (AE)", "Puesto de Comando (PC)", "Otro"], ancho: "medio" },
+      { id: "lugarOtro", etiqueta: "Otro (especifique)", tipo: "texto", ancho: "medio" },
+      {
+        id: "recursos", etiqueta: "Control de recursos (personal y equipamiento)", tipo: "tabla",
+        columnas: [
+          { id: "solicito", etiqueta: "1. Solic. ¿por quién?", tipo: "texto" },
+          { id: "fechaSol", etiqueta: "2. Fecha/Hora sol.", tipo: "fechahora" },
+          { id: "clase", etiqueta: "3. Clase", tipo: "texto" },
+          { id: "tipo", etiqueta: "4. Tipo", tipo: "texto" },
+          { id: "arribo", etiqueta: "5. Arribo real", tipo: "fechahora" },
+          { id: "institucion", etiqueta: "6. Institución", tipo: "texto" },
+          { id: "matricula", etiqueta: "7. Matrícula", tipo: "texto", catalogo: "unidades" },
+          { id: "personal", etiqueta: "8. No. pers.", tipo: "numero" },
+          { id: "estado", etiqueta: "Estado", tipo: "seleccion", opciones: ["Disponible", "No disponible", "Asignado"] },
+          { id: "desmovilizado", etiqueta: "Desmovilizado (¿por quién? / fecha-hora)", tipo: "texto" },
+        ],
+      },
+      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Líder de la Unidad de Recursos y/o Registrador)", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-214",
+    titulo: "Registro de Actividades (Bitácora)",
+    responsableSugerido: "Cualquier posición activa",
+    seccion: "Todas",
+    multiple: true, // cada unidad / posición lleva su propia bitácora
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      ...PERIODO(3, 4, 5),
+      { id: "personaCargo", etiqueta: "6. Nombre de persona a cargo", tipo: "texto", ancho: "tercio" },
+      { id: "posicion", etiqueta: "7. Posición", tipo: "texto", ancho: "tercio" },
+      { id: "institucion", etiqueta: "Institución a la que pertenece", tipo: "texto", ancho: "tercio" },
+      { id: "personalAsignado", etiqueta: "8. Lista de personal asignado", tipo: "area" },
+      {
+        id: "eventos", etiqueta: "9. Registro cronológico de actividades / eventos principales", tipo: "tabla",
+        columnas: [
+          { id: "hora", etiqueta: "Hora", tipo: "fechahora" },
+          { id: "evento", etiqueta: "Eventos principales / decisiones / acciones tomadas", tipo: "area" },
+        ],
+      },
+      { id: "firmaPrepara", etiqueta: "10. Preparado por (nombres, apellidos, firma y posición)", tipo: "firma" },
+    ],
+  },
+  {
+    codigo: "SCI-221",
+    titulo: "Verificación de Desmovilización",
+    responsableSugerido: "Jefe de la Sección de Planificación",
+    seccion: "Planificación",
+    campos: [
+      { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
+      FECHA_PREP(2),
+      { id: "periodo", etiqueta: "3. Periodo Operacional No.", tipo: "numero", ancho: "medio" },
+      { id: "conclusion", etiqueta: "4. Tiempo estimado de conclusión", tipo: "fechahora", ancho: "medio" },
+      { id: "avisoAbandono", tipo: "aviso", etiqueta: "¡NINGÚN RECURSO ABANDONA LA ESCENA SIN AUTORIZACIÓN!" },
+      {
+        id: "checkPlanificacion", etiqueta: "5. Lista de verificación — Sección de Planificación", tipo: "casillas",
+        opciones: ["Completar actividades PAI", "Entregar formularios a Doc.", "SCI-202", "SCI-211", "SCI-214", "Reunión de evaluación de sección", "Devolver recursos asignados"],
+      },
+      { id: "firmaJSP", etiqueta: "Firma JSP", tipo: "firma", ancho: "medio" },
+      {
+        id: "checkOperaciones", etiqueta: "6. Lista de verificación — Sección de Operaciones", tipo: "casillas",
+        opciones: ["Completar actividades PAI", "Recoger, clasificar y reabastecer HEAS", "Reportar deficiencias o daños HEAS", "Disponer residuos", "Entregar SCI-204, SCI-207 y SCI-214", "Cierre contable preliminar"],
+      },
+      { id: "firmaJSO", etiqueta: "Firma JSO", tipo: "firma", ancho: "medio" },
+      {
+        id: "checkLogistica", etiqueta: "7. Lista de verificación — Sección de Logística", tipo: "casillas",
+        opciones: ["Devolver radios/celulares", "Limpiar y reabastecer vehículos", "Embalar insumos de alimentación no usados", "Limpiar/desmontar instalaciones", "Entregar SCI-205, SCI-206 y SCI-214"],
+      },
+      { id: "firmaJSL", etiqueta: "Firma JSL", tipo: "firma", ancho: "medio" },
+      {
+        id: "checkFinanzas", etiqueta: "8. Lista de verificación — Sección de Administración y Finanzas", tipo: "casillas",
+        opciones: ["Colectar documentos contables pendientes", "Cierres contables", "Informes tiempo horas/hombre", "Tramitar pagos pendientes", "Entregar SCI-214"],
+      },
+      { id: "firmaJSAF", etiqueta: "Firma JSAF", tipo: "firma", ancho: "medio" },
+      { id: "preparoNombre", etiqueta: "9. Preparado por (nombre)", tipo: "texto", ancho: "medio" },
+      { id: "preparoPosicion", etiqueta: "10. Posición", tipo: "texto", ancho: "medio" },
+    ],
+  },
+];
+
+const DELEGACIONES = ["Tijuana", "Mexicali", "Ensenada", "Tecate", "Playas de Rosarito", "San Quintín", "San Felipe"];
+
+const TIPOS_INCIDENTE = [
+  "Accidente vial múltiple", "Incendio", "Inundación / lluvias", "Sismo", "Materiales peligrosos",
+  "Colapso de estructura", "Evento masivo", "Incidente con múltiples víctimas", "Otro",
+];
+
+function obtenerFormulario(codigo) {
+  return FORMULARIOS.find((f) => f.codigo === codigo) || null;
+}
+
+// Cuenta cuántos campos "llenables" tiene un formulario y cuántos ya tienen
+// algo escrito. Sirve para la barra de progreso del panel.
+function calcularAvance(codigo, datos = {}) {
+  const f = obtenerFormulario(codigo);
+  if (!f) return 0;
+  const campos = f.campos.filter((c) => c.tipo !== "aviso" && !c.auto);
+  if (!campos.length) return 100;
+  let llenos = 0;
+  for (const c of campos) {
+    const v = datos[c.id];
+    if (c.tipo === "tabla") { if (Array.isArray(v) && v.some((fila) => Object.values(fila || {}).some((x) => String(x || "").trim()))) llenos++; }
+    else if (c.tipo === "casillas") { if (Array.isArray(v) && v.length) llenos++; }
+    else if (c.tipo === "firma") { if (v && (v.nombre || v.trazo)) llenos++; }
+    else if (v !== undefined && v !== null && String(v).trim() !== "") llenos++;
+  }
+  return Math.round((llenos / campos.length) * 100);
+}
+
+module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance };

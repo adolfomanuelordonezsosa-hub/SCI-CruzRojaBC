@@ -1,0 +1,22 @@
+{
+  "urlSistema": "https://tu-proyecto.up.railway.app",
+  "llaveApi": "llave-sqlserver-CAMBIAR",
+
+  "sqlserver": {
+    "server": "localhost",
+    "instanceName": "SQLEXPRESS",
+    "database": "SCI_CruzRojaBC",
+    "user": "sci_sync",
+    "password": "CAMBIAR",
+    "options": { "encrypt": false, "trustServerCertificate": true }
+  },
+
+  "catalogos": {
+    "hospitales": "SELECT * FROM dbo.vw_sci_hospitales",
+    "unidades":   "SELECT * FROM dbo.vw_sci_unidades",
+    "personal":   "SELECT * FROM dbo.vw_sci_personal",
+    "canales":    "SELECT * FROM dbo.vw_sci_canales"
+  },
+
+  "respaldo": true
+}

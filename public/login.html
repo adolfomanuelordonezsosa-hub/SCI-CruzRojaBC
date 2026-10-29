@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sistema de Comando de Incidentes — Cruz Roja Mexicana BC</title>
+  <link rel="icon" href="/img/logo-crm.png">
+  <link rel="stylesheet" href="/css/sci.css">
+</head>
+<body>
+  <main class="login-escena">
+    <div class="login-fondo-base"></div>
+    <div id="fondos"></div>
+    <div class="login-velo"></div>
+
+    <form class="login-caja" id="formLogin" autocomplete="on">
+      <img class="login-logo" src="/img/logo-crm.png" alt="Cruz Roja Mexicana — Socorros">
+      <h1 class="login-titulo">SISTEMA DE COMANDO<br>DE INCIDENTES</h1>
+      <p class="login-sub">Cruz Roja Mexicana · Baja California</p>
+
+      <label class="campo"><span>Usuario</span>
+        <input type="text" id="usuario" autocomplete="username" autocapitalize="none" required>
+      </label>
+      <label class="campo"><span>Contraseña</span>
+        <input type="password" id="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn btn-rojo btn-bloque" id="btnEntrar" type="submit">Iniciar sesión</button>
+      <p class="error" id="error"></p>
+      <p class="ayuda" style="text-align:center;margin:10px 0 0">Acceso solo para administradores y subadministradores.<br>
+        Si te enviaron un QR para llenar una sección, ábrelo directo con la cámara.</p>
+    </form>
+
+    <div class="login-pie">Tijuana · Mexicali · Ensenada · Tecate · Playas de Rosarito · San Quintín · San Felipe</div>
+  </main>
+
+  <script src="/js/comun.js"></script>
+  <script>
+    if (SCI.token()) location.href = "/panel.html";
+
+    // Fondos rotativos: cualquier foto que pongas en public/img/fondos
+    fetch("/api/fondos").then(r => r.json()).then(lista => {
+      if (!lista.length) return;
+      const cont = document.getElementById("fondos");
+      const capas = lista.map(url => {
+        const d = document.createElement("div");
+        d.className = "login-fondo";
+        d.style.backgroundImage = `url("${url}")`;
+        cont.appendChild(d);
+        return d;
+      });
+      let i = 0;
+      capas[0].classList.add("visible");
+      if (capas.length > 1) setInterval(() => {
+        capas[i].classList.remove("visible");
+        i = (i + 1) % capas.length;
+        capas[i].classList.add("visible");
+      }, 7000);
+    }).catch(() => {});
+
+    document.getElementById("formLogin").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("btnEntrar");
+      const err = document.getElementById("error");
+      err.textContent = "";
+      btn.disabled = true; btn.textContent = "Entrando…";
+      try {
+        const r = await SCI.api("/api/auth/login", { method: "POST", body: { usuario: usuario.value, password: password.value } });
+        SCI.guardarSesion(r.token, r.usuario);
+        location.href = "/panel.html";
+      } catch (ex) {
+        err.textContent = ex.message;
+        btn.disabled = false; btn.textContent = "Iniciar sesión";
+      }
+    });
+  </script>
+</body>
+</html>

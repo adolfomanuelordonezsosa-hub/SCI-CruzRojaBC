@@ -1,0 +1,442 @@
+(() => {
+  if (!SCI.token()) { location.href = "/login.html"; return; }
+  const $ = (id) => document.getElementById(id);
+  const esc = SCI.esc;
+  let YO = SCI.usuario() || {};
+  let CONFIG = { formularios: [], delegaciones: [], tiposIncidente: [] };
+  let DETALLE = null;          // incidente abierto en el modal
+  let refrescoDetalle = null;  // intervalo del modal
+  let refrescoActivos = null;
+  const ESTADOS = { pendiente: "Pendiente", en_proceso: "En proceso", terminado: "Terminado" };
+
+  // ------------------------------------------------------------------ arranque
+  async function iniciar() {
+    try {
+      YO = await SCI.api("/api/auth/yo");
+      CONFIG = await SCI.api("/api/admin/config");
+    } catch (e) { return; }
+    $("quienNombre").textContent = YO.nombre;
+    $("quienRol").textContent = (YO.rol === "admin" ? "Administrador" : "Subadministrador") + (YO.delegacion ? " · " + YO.delegacion : " · Todo el estado");
+    if (YO.rol === "admin") document.querySelectorAll(".soloAdmin").forEach((el) => el.classList.remove("oculto"));
+    else document.querySelectorAll(".soloAdminInline").forEach((el) => el.classList.add("oculto"));
+
+    const opcDel = CONFIG.delegaciones.map((d) => `<option>${esc(d)}</option>`).join("");
+    $("cDelegacion").innerHTML = opcDel;
+    if (YO.rol !== "admin") { $("cDelegacion").value = YO.delegacion; $("cDelegacion").disabled = true; }
+    else if (YO.delegacion) $("cDelegacion").value = YO.delegacion;
+    $("fActivosDel").innerHTML = `<option value="">Todas las delegaciones</option>` + opcDel;
+    $("fHistDel").innerHTML = $("fActivosDel").innerHTML;
+    $("uDelegacion").innerHTML = `<option value="">(Todo el estado)</option>` + opcDel;
+    const opcTipos = CONFIG.tiposIncidente.map((t) => `<option>${esc(t)}</option>`).join("");
+    $("cTipo").innerHTML = opcTipos;
+    $("gTipo").innerHTML = opcTipos;
+    $("detNuevoForm").innerHTML = CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
+    $("urlApi").textContent = location.origin + "/api/v1";
+
+    pintarSeccionesCrear();
+    actualizarContadores();
+    const inicial = (location.hash || "#activos").slice(1);
+    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion"].includes(inicial) ? inicial : "activos");
+  }
+
+  async function actualizarContadores() {
+    try {
+      const r = await SCI.api("/api/admin/resumen");
+      $("cuentaActivos").textContent = r.activos;
+      $("cuentaCerrados").textContent = r.cerrados;
+    } catch {}
+  }
+
+  // ------------------------------------------------------------------ navegación
+  function mostrarVista(v) {
+    document.querySelectorAll(".vista").forEach((el) => el.classList.toggle("oculto", el.id !== "vista-" + v));
+    document.querySelectorAll("[data-vista]").forEach((el) => el.classList.toggle("activa", el.dataset.vista === v));
+    history.replaceState(null, "", "#" + v);
+    clearInterval(refrescoActivos);
+    if (v === "activos") { cargarActivos(); refrescoActivos = setInterval(cargarActivos, 15000); }
+    if (v === "historico") cargarHistorico();
+    if (v === "usuarios") cargarUsuarios();
+    if (v === "integracion") cargarCatalogos();
+  }
+  document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
+  $("btnSalir").addEventListener("click", async () => { try { await SCI.api("/api/auth/logout", { method: "POST" }); } catch {} SCI.salir(); });
+
+  document.addEventListener("click", (e) => {
+    const id = e.target.closest("[data-cerrar]")?.dataset.cerrar;
+    if (id) cerrarModal(id);
+  });
+  function abrirModal(id) { $(id).classList.remove("oculto"); document.body.style.overflow = "hidden"; }
+  function cerrarModal(id) {
+    $(id).classList.add("oculto");
+    if (id === "modalDetalle") { clearInterval(refrescoDetalle); DETALLE = null; }
+    if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
+  }
+
+  // ------------------------------------------------------------------ crear
+  function filaSeccion(f, marcada = true, extra = false) {
+    return `
+      <div class="sec-fila ${marcada ? "" : "apagada"}" data-codigo="${f.codigo}">
+        <input type="checkbox" class="secMarcar" ${marcada ? "checked" : ""} aria-label="Usar ${f.codigo}">
+        <div><span class="codigo">${f.codigo}</span> ${esc(f.titulo)}<br><small class="ayuda">${esc(f.responsableSugerido)}${f.multiple ? " · se pueden agregar varias" : ""}</small></div>
+        <input type="text" class="secEtiqueta" placeholder="${f.multiple ? "Etiqueta (ej. División A)" : "Etiqueta (opcional)"}">
+        <input type="text" class="secNombre" placeholder="Nombre del responsable">
+        <input type="tel" class="secTelefono" placeholder="Teléfono (WhatsApp)">
+        ${f.multiple && !extra ? `<button type="button" class="btn btn-borde btn-chico secOtra">+ otra</button>` : extra ? `<button type="button" class="btn btn-peligro btn-chico secQuitar">Quitar</button>` : "<span></span>"}
+      </div>`;
+  }
+  function pintarSeccionesCrear() {
+    $("seccionesCrear").innerHTML = CONFIG.formularios.map((f) => filaSeccion(f)).join("");
+  }
+  $("seccionesCrear").addEventListener("change", (e) => {
+    if (e.target.classList.contains("secMarcar")) e.target.closest(".sec-fila").classList.toggle("apagada", !e.target.checked);
+  });
+  $("seccionesCrear").addEventListener("click", (e) => {
+    const fila = e.target.closest(".sec-fila");
+    if (e.target.classList.contains("secOtra")) {
+      const f = CONFIG.formularios.find((x) => x.codigo === fila.dataset.codigo);
+      let ultima = fila;
+      while (ultima.nextElementSibling && ultima.nextElementSibling.dataset.codigo === f.codigo) ultima = ultima.nextElementSibling;
+      ultima.insertAdjacentHTML("afterend", filaSeccion(f, true, true));
+    }
+    if (e.target.classList.contains("secQuitar")) fila.remove();
+  });
+  $("btnTodas").addEventListener("click", () => {
+    document.querySelectorAll(".sec-fila").forEach((f) => { f.querySelector(".secMarcar").checked = true; f.classList.remove("apagada"); });
+  });
+
+  $("formCrear").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("errorCrear").textContent = "";
+    const asignaciones = [...document.querySelectorAll(".sec-fila")]
+      .filter((f) => f.querySelector(".secMarcar").checked)
+      .map((f) => ({
+        formulario: f.dataset.codigo,
+        etiqueta: f.querySelector(".secEtiqueta").value.trim(),
+        responsable: { nombre: f.querySelector(".secNombre").value.trim(), telefono: f.querySelector(".secTelefono").value.trim() },
+      }));
+    if (!asignaciones.length) { $("errorCrear").textContent = "Marca al menos una sección."; return; }
+    const btn = $("btnCrear");
+    btn.disabled = true; btn.textContent = "Creando…";
+    try {
+      const r = await SCI.api("/api/admin/incidentes", {
+        method: "POST",
+        body: {
+          nombre: $("cNombre").value, tipo: $("cTipo").value, delegacion: $("cDelegacion").value,
+          lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value, asignaciones,
+        },
+      });
+      $("formCrear").reset();
+      if (YO.rol !== "admin") $("cDelegacion").value = YO.delegacion;
+      pintarSeccionesCrear();
+      SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
+      actualizarContadores();
+      mostrarVista("activos");
+      abrirDetalle(r.id);
+    } catch (ex) {
+      $("errorCrear").textContent = ex.message;
+    } finally {
+      btn.disabled = false; btn.textContent = "Crear reporte y generar QR";
+    }
+  });
+
+  // ------------------------------------------------------------------ listas
+  function tarjetaIncidente(i) {
+    const t = i.triage || {};
+    return `
+      <article class="inc-tarjeta ${i.estado}" data-id="${i.id}">
+        <div>
+          <div class="inc-meta"><b style="color:var(--rojo)">${esc(i.folio)}</b><span>${esc(i.delegacion)}</span><span>${esc(i.tipo || "")}</span><span>${SCI.fecha(i.inicio)}</span></div>
+          <h3>${esc(i.nombre)}</h3>
+          <div class="inc-meta">${i.lugar ? "📍 " + esc(i.lugar) : ""} <span>Creó: ${esc(i.creadoPorNombre || "—")}</span></div>
+        </div>
+        <div class="inc-lado">
+          <div><span class="etiqueta e-${i.estado}">${i.estado === "activo" ? "ACTIVO" : "CERRADO"}</span> <span class="etiqueta p-${esc(i.prioridad)}">${esc(i.prioridad)}</span></div>
+          <div style="font-size:.82rem">${i.seccionesTerminadas}/${i.totalSecciones} secciones · ${i.avance}%</div>
+          <div class="barra-avance" style="width:160px"><i style="width:${i.avance}%"></i></div>
+          ${i.victimas ? `<div class="triage-mini">${["Rojo", "Amarillo", "Verde", "Negro"].map((c) => `<span class="t-${c}" title="${c}">${t[c] || 0}</span>`).join("")}</div>` : ""}
+        </div>
+      </article>`;
+  }
+
+  async function cargarActivos() {
+    const p = new URLSearchParams({ estado: "activo" });
+    if ($("fActivosQ").value) p.set("q", $("fActivosQ").value);
+    if ($("fActivosDel").value) p.set("delegacion", $("fActivosDel").value);
+    try {
+      const lista = await SCI.api("/api/admin/incidentes?" + p);
+      $("listaActivos").innerHTML = lista.length ? lista.map(tarjetaIncidente).join("") : `<div class="vacio">No hay reportes activos. 🙌</div>`;
+      $("cuentaActivos").textContent = lista.length;
+    } catch (e) { $("listaActivos").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+  }
+  async function cargarHistorico() {
+    const p = new URLSearchParams();
+    if ($("fHistEstado").value) p.set("estado", $("fHistEstado").value);
+    if ($("fHistQ").value) p.set("q", $("fHistQ").value);
+    if ($("fHistDel").value) p.set("delegacion", $("fHistDel").value);
+    if ($("fHistDesde").value) p.set("desde", $("fHistDesde").value);
+    if ($("fHistHasta").value) p.set("hasta", $("fHistHasta").value);
+    try {
+      const lista = await SCI.api("/api/admin/incidentes?" + p);
+      $("listaHistorico").innerHTML = lista.length ? lista.map(tarjetaIncidente).join("") : `<div class="vacio">No hay reportes con esos filtros.</div>`;
+    } catch (e) { $("listaHistorico").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+  }
+  let temporizador;
+  const conPausa = (fn) => () => { clearTimeout(temporizador); temporizador = setTimeout(fn, 300); };
+  $("fActivosQ").addEventListener("input", conPausa(cargarActivos));
+  $("fActivosDel").addEventListener("change", cargarActivos);
+  ["fHistQ"].forEach((id) => $(id).addEventListener("input", conPausa(cargarHistorico)));
+  ["fHistDel", "fHistEstado", "fHistDesde", "fHistHasta"].forEach((id) => $(id).addEventListener("change", cargarHistorico));
+  ["listaActivos", "listaHistorico"].forEach((id) => $(id).addEventListener("click", (e) => {
+    const t = e.target.closest(".inc-tarjeta");
+    if (t) abrirDetalle(t.dataset.id);
+  }));
+
+  // ------------------------------------------------------------------ detalle
+  async function abrirDetalle(id) {
+    DETALLE = { id };
+    document.querySelectorAll("#detPestanas button").forEach((b, i) => b.classList.toggle("activa", i === 0));
+    document.querySelectorAll("[data-pestana]").forEach((p) => p.classList.toggle("oculto", p.dataset.pestana !== "secciones"));
+    abrirModal("modalDetalle");
+    await refrescarDetalle(true);
+    clearInterval(refrescoDetalle);
+    refrescoDetalle = setInterval(() => refrescarDetalle(false), 10000);
+  }
+
+  async function refrescarDetalle(llenarDatosGen) {
+    if (!DETALLE) return;
+    let d;
+    try { d = await SCI.api(`/api/admin/incidentes/${DETALLE.id}`); } catch (e) { SCI.aviso(e.message); return; }
+    if (!DETALLE || DETALLE.id !== String(d.id)) return;
+    DETALLE = { ...d, id: String(d.id) };
+    const activo = d.estado === "activo";
+    $("detFolio").textContent = `${d.folio} · ${d.delegacion}`;
+    $("detNombre").textContent = d.nombre;
+    $("detMeta").innerHTML = `<span class="etiqueta e-${d.estado}">${activo ? "ACTIVO" : "CERRADO"}</span><span class="etiqueta p-${esc(d.prioridad)}">${esc(d.prioridad)}</span><span>${esc(d.tipo || "")}</span>${d.lugar ? `<span>📍 ${esc(d.lugar)}</span>` : ""}`;
+    const t = d.triage || {};
+    $("detResumen").innerHTML = `
+      <div class="dato"><small>Avance general</small><b>${d.avance}%</b><div class="barra-avance" style="margin-top:6px"><i style="width:${d.avance}%"></i></div></div>
+      <div class="dato"><small>Secciones terminadas</small><b>${d.seccionesTerminadas} de ${d.totalSecciones}</b></div>
+      <div class="dato"><small>Víctimas (triage)</small><b>${d.victimas}</b> <span class="triage-mini" style="display:inline-flex">${["Rojo", "Amarillo", "Verde", "Negro"].map((c) => `<span class="t-${c}">${t[c] || 0}</span>`).join("")}</span></div>
+      <div class="dato"><small>${activo ? "Inicio" : "Cerrado"}</small><b>${SCI.fecha(activo ? d.inicio : d.cierre)}</b></div>`;
+
+    $("detTablaSecciones").innerHTML = `
+      <tr><th>Formulario</th><th>Responsable</th><th>Estado</th><th>Avance</th><th>Última actividad</th><th>Acciones</th></tr>
+      ${d.asignaciones.map((a) => `
+        <tr data-aid="${a.id}">
+          <td><b style="color:var(--rojo)">${a.formulario}</b> ${esc(a.titulo)}${a.etiqueta ? `<br><small class="ayuda">${esc(a.etiqueta)}</small>` : ""}</td>
+          <td>${a.responsable?.nombre ? esc(a.responsable.nombre) : `<span class="ayuda">Sin asignar</span>`}${a.responsable?.telefono ? `<br><small class="ayuda">${esc(a.responsable.telefono)}</small>` : ""}</td>
+          <td><span class="etiqueta e-${a.estado}">${ESTADOS[a.estado]}</span>${a.abiertoPrimeraVez ? "" : `<br><small class="ayuda">QR sin abrir</small>`}</td>
+          <td style="min-width:110px">${a.estado === "terminado" ? 100 : a.avance}%<div class="barra-avance"><i style="width:${a.estado === "terminado" ? 100 : a.avance}%"></i></div></td>
+          <td><small>${SCI.hace(a.actualizado)}</small></td>
+          <td><div class="acciones">
+            <button class="btn btn-oscuro btn-chico" data-acc="qr">QR</button>
+            <button class="btn btn-borde btn-chico" data-acc="resp">Responsable</button>
+            <button class="btn btn-borde btn-chico" data-acc="word">Word</button>
+            ${a.estado === "terminado" && activo ? `<button class="btn btn-borde btn-chico" data-acc="reabrirSec">Reabrir</button>` : ""}
+            ${activo ? `<button class="btn btn-borde btn-chico" data-acc="regenerar" title="El QR anterior deja de funcionar">QR nuevo</button>` : ""}
+            ${YO.rol === "admin" ? `<button class="btn btn-peligro btn-chico" data-acc="quitar">Quitar</button>` : ""}
+          </div></td>
+        </tr>`).join("")}`;
+
+    $("detTablaVictimas").innerHTML = d.victimasLista.length
+      ? `<tr><th>Triage</th><th>Nombre</th><th>Sexo</th><th>Edad</th><th>Traslado</th><th>Trasladado por</th><th>Fecha/hora</th><th>Origen</th></tr>` +
+        d.victimasLista.map((v) => `<tr><td><span class="etiqueta t-${esc(v.triage)}" style="color:#fff">${esc(v.triage || "—")}</span></td><td>${esc(v.nombre)}</td><td>${esc(v.sexo)}</td><td>${esc(v.edad)}</td><td>${esc(v.lugarTraslado)}</td><td>${esc(v.trasladadoPor)}</td><td>${SCI.fecha(v.fechaHora)}</td><td><small>${esc(v.origen)}</small></td></tr>`).join("")
+      : `<tr><td class="vacio">Todavía no llegan víctimas desde la app de triage. Cuando los paramédicos las registren con el folio <b>${esc(d.folio)}</b> aparecerán aquí y en el SCI-207.</td></tr>`;
+
+    $("detTablaBitacora").innerHTML = `<tr><th>Fecha</th><th>Quién</th><th>Acción</th></tr>` +
+      d.bitacora.map((b) => `<tr><td><small>${SCI.fecha(b.fecha)}</small></td><td>${esc(b.quien)}</td><td>${esc(b.accion)}</td></tr>`).join("");
+
+    $("btnCerrarInc").classList.toggle("oculto", !activo);
+    $("btnReabrir").classList.toggle("oculto", activo || YO.rol !== "admin");
+    $("detAgregarCaja").classList.toggle("oculto", !activo);
+    if (llenarDatosGen) {
+      $("gNombre").value = d.nombre; $("gPrioridad").value = d.prioridad; $("gTipo").value = d.tipo || CONFIG.tiposIncidente[0];
+      $("gLugar").value = d.lugar || ""; $("gDescripcion").value = d.descripcion || "";
+    }
+  }
+
+  $("detPestanas").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pest]");
+    if (!b) return;
+    document.querySelectorAll("#detPestanas button").forEach((x) => x.classList.toggle("activa", x === b));
+    document.querySelectorAll("[data-pestana]").forEach((p) => p.classList.toggle("oculto", p.dataset.pestana !== b.dataset.pest));
+  });
+
+  $("detTablaSecciones").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-acc]");
+    if (!b) return;
+    const aid = b.closest("tr").dataset.aid;
+    const a = DETALLE.asignaciones.find((x) => String(x.id) === aid);
+    const base = `/api/admin/incidentes/${DETALLE.id}/asignaciones/${aid}`;
+    try {
+      if (b.dataset.acc === "qr") mostrarQR(a);
+      if (b.dataset.acc === "resp") abrirResponsable(a);
+      if (b.dataset.acc === "word") await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word?asignacion=${aid}`, `${DETALLE.folio}_${a.formulario}.docx`);
+      if (b.dataset.acc === "reabrirSec") { await SCI.api(base, { method: "PUT", body: { estado: "en_proceso" } }); SCI.aviso("Sección reabierta: el responsable ya puede editarla."); refrescarDetalle(); }
+      if (b.dataset.acc === "regenerar") {
+        if (!confirm("Se generará un QR nuevo y el anterior dejará de funcionar. ¿Continuar?")) return;
+        await SCI.api(base + "/regenerar", { method: "POST" });
+        await refrescarDetalle();
+        mostrarQR(DETALLE.asignaciones.find((x) => String(x.id) === aid));
+      }
+      if (b.dataset.acc === "quitar") {
+        if (!confirm(`¿Quitar ${a.formulario}${a.etiqueta ? " (" + a.etiqueta + ")" : ""} y todo lo que se haya llenado en ella?`)) return;
+        await SCI.api(base, { method: "DELETE" });
+        refrescarDetalle();
+      }
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  function mostrarQR(a) {
+    $("qrFolio").textContent = `${DETALLE.folio} · ${DETALLE.nombre}`;
+    $("qrTitulo").textContent = `${a.formulario} — ${a.titulo}${a.etiqueta ? " (" + a.etiqueta + ")" : ""}`;
+    const urlQR = `/api/admin/incidentes/${DETALLE.id}/asignaciones/${a.id}/qr?token=${encodeURIComponent(SCI.token())}&v=${Date.now()}`;
+    $("qrImg").src = urlQR;
+    $("qrDescargar").href = urlQR;
+    $("qrDescargar").download = `QR_${DETALLE.folio}_${a.formulario}${a.etiqueta ? "_" + a.etiqueta.replace(/\W+/g, "") : ""}.png`;
+    $("qrEnlace").value = a.enlace;
+    $("qrAbrir").href = a.enlace;
+    $("qrResp").textContent = a.responsable?.nombre ? `Responsable: ${a.responsable.nombre}` : "Sin responsable asignado todavía";
+    const msj = `🚨 *SISTEMA DE COMANDO DE INCIDENTES — Cruz Roja*\nIncidente: ${DETALLE.nombre} (${DETALLE.folio})\nTe toca llenar: *${a.formulario} — ${a.titulo}*${a.etiqueta ? " (" + a.etiqueta + ")" : ""}\nAbre este enlace: ${a.enlace}`;
+    let tel = String(a.responsable?.telefono || "").replace(/\D/g, "");
+    if (tel.length === 10) tel = "52" + tel;
+    $("qrWhats").href = `https://wa.me/${tel}?text=${encodeURIComponent(msj)}`;
+    abrirModal("modalQR");
+  }
+  $("btnCopiar").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("qrEnlace").value); SCI.aviso("Enlace copiado."); }
+    catch { $("qrEnlace").select(); document.execCommand("copy"); SCI.aviso("Enlace copiado."); }
+  });
+
+  let RESP_ACTUAL = null;
+  function abrirResponsable(a) {
+    RESP_ACTUAL = a;
+    $("respTitulo").textContent = `${a.formulario} — ${a.titulo}`;
+    $("rEtiqueta").value = a.etiqueta || "";
+    $("rNombre").value = a.responsable?.nombre || "";
+    $("rPosicion").value = a.responsable?.posicion || "";
+    $("rTelefono").value = a.responsable?.telefono || "";
+    $("rCorreo").value = a.responsable?.correo || "";
+    abrirModal("modalResp");
+  }
+  $("formResp").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}/asignaciones/${RESP_ACTUAL.id}`, {
+        method: "PUT",
+        body: { etiqueta: $("rEtiqueta").value, responsable: { nombre: $("rNombre").value, posicion: $("rPosicion").value, telefono: $("rTelefono").value, correo: $("rCorreo").value } },
+      });
+      cerrarModal("modalResp");
+      SCI.aviso("Responsable guardado.");
+      refrescarDetalle();
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  $("btnAgregarSeccion").addEventListener("click", async () => {
+    try {
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}/asignaciones`, { method: "POST", body: { formulario: $("detNuevoForm").value, etiqueta: $("detNuevoEtiqueta").value } });
+      $("detNuevoEtiqueta").value = "";
+      SCI.aviso("Sección agregada. Ya tiene su QR.");
+      refrescarDetalle();
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  $("formDatosGen").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}`, { method: "PUT", body: { nombre: $("gNombre").value, prioridad: $("gPrioridad").value, tipo: $("gTipo").value, lugar: $("gLugar").value, descripcion: $("gDescripcion").value } });
+      SCI.aviso("Datos guardados.");
+      refrescarDetalle(true);
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  $("btnWordCompleto").addEventListener("click", async () => {
+    const b = $("btnWordCompleto");
+    b.disabled = true; b.textContent = "Generando…";
+    try { await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word`, `${DETALLE.folio}_SCI_completo.docx`); }
+    catch (ex) { SCI.aviso(ex.message); }
+    finally { b.disabled = false; b.textContent = "⬇ Descargar Word completo"; }
+  });
+  $("btnCerrarInc").addEventListener("click", async () => {
+    const pend = DETALLE.asignaciones.filter((a) => a.estado !== "terminado").length;
+    if (!confirm(pend ? `Hay ${pend} sección(es) sin terminar. Al cerrar, los QR quedan solo de lectura. ¿Cerrar el reporte de todas formas?` : "¿Cerrar el reporte? Los QR quedarán solo de lectura y pasará al histórico.")) return;
+    try { await SCI.api(`/api/admin/incidentes/${DETALLE.id}/cerrar`, { method: "POST" }); SCI.aviso("Reporte cerrado y enviado al histórico."); refrescarDetalle(); cargarActivos(); actualizarContadores(); }
+    catch (ex) { SCI.aviso(ex.message); }
+  });
+  $("btnReabrir").addEventListener("click", async () => {
+    try { await SCI.api(`/api/admin/incidentes/${DETALLE.id}/reabrir`, { method: "POST" }); SCI.aviso("Reporte reabierto."); refrescarDetalle(); actualizarContadores(); }
+    catch (ex) { SCI.aviso(ex.message); }
+  });
+  $("btnBorrarInc").addEventListener("click", async () => {
+    const folio = prompt(`Esto borra el reporte para siempre.\nEscribe el folio ${DETALLE.folio} para confirmar:`);
+    if (!folio) return;
+    try {
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}`, { method: "DELETE", body: { confirmar: folio.trim() } });
+      cerrarModal("modalDetalle"); SCI.aviso("Reporte borrado."); cargarActivos(); cargarHistorico(); actualizarContadores();
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  // ------------------------------------------------------------------ usuarios
+  async function cargarUsuarios() {
+    try {
+      const lista = await SCI.api("/api/admin/usuarios");
+      $("tablaUsuarios").innerHTML = `<tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Delegación</th><th>Último acceso</th><th>Estado</th><th>Acciones</th></tr>` +
+        lista.map((u) => `
+          <tr data-uid="${u._id}">
+            <td>${esc(u.nombre)}</td><td>${esc(u.usuario)}</td>
+            <td>${u.rol === "admin" ? "Administrador" : "Subadministrador"}</td>
+            <td>${esc(u.delegacion || "Todo el estado")}</td>
+            <td><small>${SCI.fecha(u.ultimoAcceso)}</small></td>
+            <td><span class="etiqueta ${u.activo ? "e-terminado" : "e-cerrado"}">${u.activo ? "Activo" : "Inactivo"}</span></td>
+            <td><div class="acciones">
+              <button class="btn btn-borde btn-chico" data-u="pass">Cambiar contraseña</button>
+              <button class="btn btn-borde btn-chico" data-u="activo" data-valor="${!u.activo}">${u.activo ? "Desactivar" : "Activar"}</button>
+            </div></td>
+          </tr>`).join("");
+    } catch (e) { $("tablaUsuarios").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
+  }
+  $("formUsuario").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("errorUsuario").textContent = "";
+    try {
+      await SCI.api("/api/admin/usuarios", { method: "POST", body: { nombre: $("uNombre").value, usuario: $("uUsuario").value, password: $("uPassword").value, rol: $("uRol").value, delegacion: $("uDelegacion").value } });
+      $("formUsuario").reset();
+      SCI.aviso("Usuario agregado.");
+      cargarUsuarios();
+    } catch (ex) { $("errorUsuario").textContent = ex.message; }
+  });
+  $("tablaUsuarios").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-u]");
+    if (!b) return;
+    const uid = b.closest("tr").dataset.uid;
+    try {
+      if (b.dataset.u === "pass") {
+        const p = prompt("Nueva contraseña (mínimo 6 caracteres):");
+        if (!p) return;
+        await SCI.api(`/api/admin/usuarios/${uid}`, { method: "PUT", body: { password: p } });
+        SCI.aviso("Contraseña cambiada.");
+      }
+      if (b.dataset.u === "activo") {
+        await SCI.api(`/api/admin/usuarios/${uid}`, { method: "PUT", body: { activo: b.dataset.valor === "true" } });
+        cargarUsuarios();
+      }
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+
+  async function cargarCatalogos() {
+    try {
+      const lista = await SCI.api("/api/admin/catalogos");
+      $("tablaCatalogos").innerHTML = lista.length
+        ? `<tr><th>Catálogo</th><th>Registros</th><th>Última sincronización</th></tr>` + lista.map((c) => `<tr><td>${esc(c._id)}</td><td>${c.n}</td><td>${SCI.fecha(c.ultima)}</td></tr>`).join("")
+        : `<tr><td class="vacio">Aún no se ha sincronizado nada desde SQL Server. Sigue los pasos de <b>integracion/sqlserver/LEEME.md</b>.</td></tr>`;
+    } catch (e) { $("tablaCatalogos").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const abierto = [...document.querySelectorAll(".modal-fondo:not(.oculto)")].pop();
+    if (abierto) cerrarModal(abierto.id);
+  });
+
+  iniciar();
+})();
