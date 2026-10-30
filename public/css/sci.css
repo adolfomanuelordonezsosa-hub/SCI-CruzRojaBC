@@ -432,3 +432,27 @@ body.vista-ancha .contenedor { max-width: 1600px; }
 .sec-area span { font-size: .78rem; color: var(--suave); }
 .sec-oblig { font-size: .68rem; font-weight: 800; color: #b3002d; background: #ffe8ec; border-radius: 6px; padding: 1px 6px; vertical-align: 2px; }
 @media (max-width: 640px) { .org-staff-fila { grid-template-columns: 1fr; } .org-card.mando.grande { min-width: 0; width: 100%; } }
+
+/* ---- Comandante arriba, Staff de Comando abajo (con interruptor) ---- */
+.org-cima { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 0; }
+.org-cima .org-mando-fila { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.org-cima .org-area-forms { margin-top: 0; }
+.org-cima .org-staff { position: relative; margin-top: 22px; width: 100%; max-width: 760px; flex: none; }
+.org-cima .org-staff::before { content: ""; position: absolute; left: 50%; top: -24px; height: 22px; border-left: 2px solid #ffc2cd; }
+.org-staff.apagado { border-color: #e3e7ec; background: #fbfcfd; }
+.org-staff.apagado .org-grupo-titulo { color: #8a94a3; }
+.org-staff-off { text-align: center; font-size: .8rem; color: #6b7685; padding: 4px 6px 2px; }
+.org-grupo-titulo { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.org-switch { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d5dbe2; background: #fff; color: #5b6676; border-radius: 999px; padding: 3px 10px 3px 4px; font: inherit; font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: none; cursor: pointer; }
+.org-switch i { width: 30px; height: 16px; border-radius: 999px; background: #cfd6de; position: relative; transition: background .15s; }
+.org-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.org-switch.on { border-color: #ffc2cd; color: #f0284a; }
+.org-switch.on i { background: #f0284a; }
+.org-switch.on i::after { left: 16px; }
+.org-switch:focus-visible { outline: 2px solid #1e88ff; outline-offset: 2px; }
+.org-switch-txt { font-size: .68rem; font-weight: 700; color: #6b7685; text-transform: none; }
+/* Recuadros para agregar un puesto múltiple (División, Grupo, etc.) */
+.org-card.fantasma { border-style: dashed !important; background: #fff !important; opacity: .8; }
+.org-card.fantasma:hover { opacity: 1; }
+.org-card.fantasma[data-bloqueado] { opacity: .45; cursor: not-allowed; }
+.org-llenar-img { display: block; width: 100%; height: auto; border-radius: 8px; background: #fff; }

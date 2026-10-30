@@ -20,7 +20,7 @@ async function buscarPorToken(token, proyeccionExtra = {}) {
   if (!tokenValido(token)) return null;
   const inc = await Incidente.findOne(
     { "asignaciones.token": token },
-    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, organigrama: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
+    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, organigrama: 1, organigramaImagen: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
   ).lean();
   if (!inc || !inc.asignaciones?.length) return null;
   return { inc, a: inc.asignaciones[0] };
@@ -72,6 +72,7 @@ router.get("/:token", async (req, res, next) => {
     res.json({
       opciones,
       organigrama,
+      organigramaImagen: inc.organigramaImagen || "",
       incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio, coordenadas: inc.coordenadas },
       asignacion: { formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, estado: a.estado, version: a.version, datos: a.datos || {}, actualizado: a.actualizado },
       formulario: f,

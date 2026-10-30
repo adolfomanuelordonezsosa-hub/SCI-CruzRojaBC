@@ -83,6 +83,7 @@
   // el organigrama (y se puede corregir a mano).
   let CREAR_NODOS = [];   // puestos elegidos (ids temporales "t1", "t2"...)
   let CREAR_SEQ = 0;
+  let CREAR_STAFF = false; // Staff de Comando: se enciende solo si el incidente lo necesita
   let SEC_OVR = {};       // cambios hechos a mano en la lista, por fila
   let SEC_EXTRA = [];     // filas agregadas con "+ otra"
   let SEC_FILAS = [];
@@ -112,9 +113,18 @@
       CREAR_NODOS = CREAR_NODOS.filter((n) => !quitar.has(n._id));
       refrescarCrear();
     },
+    async staff(encender) {
+      if (!encender) {
+        const conStaff = CREAR_NODOS.filter((n) => OrgSCI.esStaff(n.codigo));
+        if (conStaff.length && !confirm("Al desactivar el Staff de Comando se quitan las personas que asignaste ahí. ¿Continuar?")) return;
+        CREAR_NODOS = CREAR_NODOS.filter((n) => !OrgSCI.esStaff(n.codigo));
+      }
+      CREAR_STAFF = encender;
+      refrescarCrear();
+    },
   };
   function refrescarCrear() {
-    OrgSCI.montar($("crearOrganigrama"), { modo: "crear", nodos: CREAR_NODOS, editable: true, acciones: accionesCrear });
+    OrgSCI.montar($("crearOrganigrama"), { modo: "crear", nodos: CREAR_NODOS, editable: true, acciones: accionesCrear, staffActivo: CREAR_STAFF });
     pintarSeccionesCrear();
   }
 
@@ -207,12 +217,15 @@
         body: {
           nombre: $("cNombre").value, tipo: $("cTipo").value, delegacion: $("cDelegacion").value,
           lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value, asignaciones,
+          staffActivo: CREAR_STAFF,
           organigrama: CREAR_NODOS.map((n) => ({ id: n._id, codigo: n.codigo, etiqueta: n.etiqueta, padreNodo: n.padreNodo, personas: n.personas })),
         },
       });
       $("formCrear").reset();
       if (YO.rol !== "admin") $("cDelegacion").value = YO.delegacion;
-      CREAR_NODOS = []; SEC_OVR = {}; SEC_EXTRA = [];
+      // Imagen del organigrama tal cual se formó (para el SCI-201, punto 18)
+      try { await subirImagenOrg(r.id, nodosParaImagen(CREAR_NODOS), CREAR_STAFF); } catch { /* se vuelve a intentar al abrir el reporte */ }
+      CREAR_NODOS = []; SEC_OVR = {}; SEC_EXTRA = []; CREAR_STAFF = false;
       OrgSCI.cerrarPanel($("crearOrganigrama"));
       refrescarCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
@@ -278,6 +291,28 @@
     if (t) abrirDetalle(t.dataset.id);
   }));
 
+  // ------------------------------------------------------------------ imagen del organigrama
+  // Los nodos de "crear" usan ids temporales; se pasan tal cual (solo sirven para dibujar).
+  const nodosParaImagen = (lista) => lista.map((n) => ({ ...n, _id: String(n._id) }));
+  async function subirImagenOrg(id, nodos, staffActivo) {
+    await OrgSCI.cargar();
+    const imagen = OrgSCI.imagenOrganigrama(nodos, staffActivo);
+    const firma = OrgSCI.firmaOrganigrama(nodos, staffActivo);
+    await SCI.api(`/api/admin/incidentes/${id}/organigrama-imagen`, { method: "POST", body: { imagen, firma } });
+    return firma;
+  }
+  const staffDe = (d) => (d.staffActivo === undefined || d.staffActivo === null ? (d.organigrama || []).some((n) => OrgSCI.esStaff(n.codigo)) : !!d.staffActivo);
+  // Antes de descargar el Word (o si cambió el organigrama) se actualiza la imagen
+  async function asegurarImagenOrg(d = DETALLE) {
+    if (!d || !d.organigrama) return;
+    await OrgSCI.cargar();
+    const staff = staffDe(d);
+    const firma = OrgSCI.firmaOrganigrama(d.organigrama, staff);
+    if (firma === d.organigramaFirma && d.organigramaImagen) return;
+    await subirImagenOrg(d.id, d.organigrama, staff);
+    d.organigramaFirma = firma;
+  }
+
   // ------------------------------------------------------------------ detalle
   let ORG_PINTADO = "";
   // Cambios al organigrama de un reporte ya creado (se guardan en el servidor)
@@ -294,6 +329,11 @@
     },
     async quitar(id) {
       await SCI.api(`/api/admin/incidentes/${DETALLE.id}/organigrama/${id}`, { method: "DELETE" });
+      await refrescarDetalle(false);
+    },
+    async staff(encender) {
+      if (!encender && (DETALLE.organigrama || []).some((n) => OrgSCI.esStaff(n.codigo)) && !confirm("Al desactivar el Staff de Comando se quitan las personas asignadas ahí. ¿Continuar?")) return;
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}`, { method: "PUT", body: { staffActivo: encender } });
       await refrescarDetalle(false);
     },
   };
@@ -316,12 +356,13 @@
     DETALLE = { ...d, id: String(d.id) };
     const activo = d.estado === "activo";
     // Organigrama: solo se vuelve a dibujar si cambió algo
-    const firmaOrg = JSON.stringify([d.organigrama, d.asignaciones.map((a) => [a.id, a.nodoOrganigrama, a.estado, a.avance]), activo]);
+    const firmaOrg = JSON.stringify([d.organigrama, d.staffActivo, d.asignaciones.map((a) => [a.id, a.nodoOrganigrama, a.estado, a.avance]), activo]);
     if (firmaOrg !== ORG_PINTADO) {
       try {
         await OrgSCI.cargar();
-        OrgSCI.montar($("detOrganigrama"), { modo: "incidente", nodos: d.organigrama || [], editable: activo, acciones: accionesIncidente });
+        OrgSCI.montar($("detOrganigrama"), { modo: "incidente", nodos: d.organigrama || [], editable: activo, acciones: accionesIncidente, staffActivo: staffDe(d) });
         ORG_PINTADO = firmaOrg;
+        if (activo) asegurarImagenOrg(DETALLE).catch(() => {});
       } catch (e) { $("detOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
     }
     $("detFolio").textContent = `${d.folio} · ${d.delegacion}`;
@@ -386,6 +427,7 @@
     try {
       if (b.dataset.acc === "qr") mostrarQR(a);
       if (b.dataset.acc === "resp") abrirResponsable(a);
+      if (b.dataset.acc === "word") { try { await asegurarImagenOrg(); } catch { /* sale con la última imagen */ } }
       if (b.dataset.acc === "word") await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word?asignacion=${aid}`, `${DETALLE.folio}_${a.formulario}.docx`);
       if (b.dataset.acc === "reabrirSec") { await SCI.api(base, { method: "PUT", body: { estado: "en_proceso" } }); SCI.aviso("Sección reabierta: el responsable ya puede editarla."); refrescarDetalle(); }
       if (b.dataset.acc === "regenerar") {
@@ -468,7 +510,7 @@
   $("btnWordCompleto").addEventListener("click", async () => {
     const b = $("btnWordCompleto");
     b.disabled = true; b.textContent = "Generando…";
-    try { await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word`, `${DETALLE.folio}_SCI_completo.docx`); }
+    try { try { await asegurarImagenOrg(); } catch { /* sale con la última imagen */ } await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word`, `${DETALLE.folio}_SCI_completo.docx`); }
     catch (ex) { SCI.aviso(ex.message); }
     finally { b.disabled = false; b.textContent = "⬇ Descargar Word completo"; }
   });

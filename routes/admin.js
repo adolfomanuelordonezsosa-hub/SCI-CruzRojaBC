@@ -9,10 +9,13 @@ const OpcionesCampo = require("../models/OpcionesCampo");
 const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/auth");
 const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, camposConfigurables } = require("../config/formularios");
 const { tokenAleatorio, prefijoDelegacion } = require("../utils/seguridad");
-const { generarWordIncidente } = require("../utils/wordSci");
+const fs = require("fs");
+const path = require("path");
+const { generarWordPlantilla } = require("../utils/plantillaWord");
 const mongoose = require("mongoose");
 const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
-const { padresPermitidos, limpiarPersonas } = require("./organigrama");
+const { padresPermitidos, limpiarPersonas, aplicarPlan } = require("./organigrama");
+const CARPETA_SCI = path.join(__dirname, "..", "uploads", "sci");
 
 const router = express.Router();
 router.use(requiereSesion);
@@ -203,6 +206,7 @@ router.post("/incidentes", async (req, res, next) => {
           creadoPor: req.usuario._id, creadoPorNombre: req.usuario.nombre,
           asignaciones,
           organigrama: nodos,
+          staffActivo: b.staffActivo === undefined ? undefined : !!b.staffActivo,
           bitacora: [{ quien: req.usuario.nombre, accion: nodos.length ? `Creó el reporte con ${nodos.length} puesto(s) en el organigrama` : "Creó el reporte" }],
         });
       } catch (e) {
@@ -224,6 +228,9 @@ router.get("/incidentes/:id", async (req, res, next) => {
       asignaciones: inc.asignaciones.map((a) => resumenAsignacion(a, req, req.query.datos === "1")),
       victimasLista: inc.victimas,
       organigrama: inc.organigrama || [],
+      staffActivo: inc.staffActivo,
+      organigramaImagen: inc.organigramaImagen || "",
+      organigramaFirma: inc.organigramaFirma || "",
       bitacora: inc.bitacora.slice(-100).reverse(),
     });
   } catch (err) { next(err); }
@@ -236,7 +243,18 @@ router.put("/incidentes/:id", async (req, res, next) => {
     const b = req.body || {};
     for (const k of ["nombre", "tipo", "lugar", "descripcion"]) if (b[k] !== undefined) inc[k] = String(b[k]).slice(0, k === "descripcion" ? 3000 : 300);
     if (["Baja", "Media", "Alta", "Crítica"].includes(b.prioridad)) inc.prioridad = b.prioridad;
-    anotar(inc, req, "Editó los datos generales");
+    if (b.staffActivo !== undefined) {
+      inc.staffActivo = !!b.staffActivo;
+      if (!inc.staffActivo) {
+        // Al apagar el Staff de Comando se quitan sus puestos del organigrama
+        const org = await obtenerOrganigrama();
+        const mapa = mapaPosiciones(org);
+        const quitar = inc.organigrama.filter((n) => mapa[n.codigo] && /staff/i.test(mapa[n.codigo].tipo || ""));
+        for (const n of quitar) n.deleteOne();
+        if (quitar.length) aplicarPlan(inc, org, req);
+      }
+      anotar(inc, req, inc.staffActivo ? "Activó el Staff de Comando" : "Desactivó el Staff de Comando");
+    } else anotar(inc, req, "Editó los datos generales");
     await inc.save();
     res.json({ ok: true });
   } catch (err) { next(err); }
@@ -350,7 +368,37 @@ router.get("/incidentes/:id/asignaciones/:aid/qr", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ---------------------------------------------------------------- imagen del organigrama
+// La pantalla dibuja el organigrama tal cual se armó y lo manda aquí; se
+// usa en el punto 18 del SCI-201 (Word y pantalla de llenado).
+router.post("/incidentes/:id/organigrama-imagen", async (req, res, next) => {
+  try {
+    const inc = await cargarIncidente(req, res);
+    if (!inc) return;
+    const img = String(req.body?.imagen || "");
+    if (!img.startsWith("data:image/png;base64,")) return res.status(400).json({ error: "Imagen no válida." });
+    const buffer = Buffer.from(img.split(",")[1], "base64");
+    if (buffer.length > 5 * 1024 * 1024) return res.status(400).json({ error: "La imagen es muy grande." });
+    fs.mkdirSync(CARPETA_SCI, { recursive: true });
+    const nombre = `org-${inc._id}-${Date.now()}.png`;
+    fs.writeFileSync(path.join(CARPETA_SCI, nombre), buffer);
+    const anterior = inc.organigramaImagen;
+    if (anterior && /^\/uploads\/sci\/org-[\w-]+\.png$/.test(anterior)) fs.promises.unlink(path.join(CARPETA_SCI, path.basename(anterior))).catch(() => {});
+    await Incidente.updateOne({ _id: inc._id }, { $set: { organigramaImagen: `/uploads/sci/${nombre}`, organigramaFirma: String(req.body?.firma || "").slice(0, 20000) } });
+    res.json({ url: `/uploads/sci/${nombre}` });
+  } catch (err) { next(err); }
+});
+
+function leerImagenOrganigrama(url) {
+  try {
+    if (!url || !/^\/uploads\/sci\/org-[\w-]+\.png$/.test(url)) return null;
+    const ruta = path.join(CARPETA_SCI, path.basename(url));
+    return fs.existsSync(ruta) ? fs.readFileSync(ruta) : null;
+  } catch { return null; }
+}
+
 // ---------------------------------------------------------------- Word
+// Se llena el formato oficial (plantillas/Formularios_SCI_NOM010.docx) tal cual.
 router.get("/incidentes/:id/word", async (req, res, next) => {
   try {
     const inc = await Incidente.findOne({ _id: req.params.id, ...filtroDelegacion(req.usuario) }).lean();
@@ -360,7 +408,8 @@ router.get("/incidentes/:id/word", async (req, res, next) => {
       soloAsignacion = inc.asignaciones.find((a) => String(a._id) === String(req.query.asignacion));
       if (!soloAsignacion) return res.status(404).json({ error: "Sección no encontrada." });
     }
-    const buffer = await generarWordIncidente(inc, soloAsignacion ? [soloAsignacion] : null);
+    const lista = soloAsignacion ? [soloAsignacion] : inc.asignaciones;
+    const buffer = await generarWordPlantilla(inc, lista, { obtenerFormulario, organigramaPng: leerImagenOrganigrama(inc.organigramaImagen) });
     const nombre = soloAsignacion ? `${inc.folio}_${soloAsignacion.formulario}.docx` : `${inc.folio}_SCI_completo.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${nombre}"`);

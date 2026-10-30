@@ -427,14 +427,18 @@
       </div>`;
     }
     if (c.tipo === "imagen") {
-      // SCI-201 punto 18: se muestra el organigrama que armó la administración
+      // SCI-201 punto 18: el organigrama tal cual se armó en el sistema
+      if (c.id === "organigrama" && INFO.organigramaImagen) {
+        return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>
+          <div class="org-llenar"><img class="org-llenar-img" src="${esc(INFO.organigramaImagen)}" alt="Organigrama del incidente"><div class="ayuda" style="margin-top:6px">Organigrama del incidente tal cual se formó. Así sale en el documento.</div></div></div>`;
+      }
       const orgSistema = c.id === "organigrama" && (INFO.organigrama || []).length
-        ? `<div class="org-llenar"><div class="ayuda" style="margin-bottom:6px">Organigrama actual del incidente (lo arma la administración). Si no subes imagen, este es el que sale en el documento.</div>
-            ${INFO.organigrama.map((e) => `<div class="org-llenar-fila" style="padding-left:${e.profundidad * 16 + 8}px">${e.profundidad ? "↳ " : ""}<b>${esc(e.puesto)}${e.etiqueta ? " — " + esc(e.etiqueta) : ""}</b>: ${e.nombre ? esc(e.nombre) : "<i>sin asignar</i>"}</div>`).join("")}</div>`
+        ? `<div class="org-llenar"><div class="ayuda" style="margin-bottom:6px">Organigrama actual del incidente.</div>
+            ${INFO.organigrama.map((e) => `<div class="org-llenar-fila" style="padding-left:${e.profundidad * 16 + 8}px"><b>${esc(e.puesto)}${e.etiqueta ? " — " + esc(e.etiqueta) : ""}</b>: ${e.nombre ? esc(e.nombre) : "<i>sin asignar</i>"}</div>`).join("")}</div>`
         : "";
       return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${orgSistema}
         ${v ? `<img class="imagen-prev" src="${esc(v)}" alt="">` : orgSistema ? "" : `<div class="ayuda" style="margin-bottom:6px">Sin imagen</div>`}
-        ${SOLO_LECTURA ? "" : `<label class="btn btn-borde btn-chico">📷 ${v ? "Cambiar" : "Tomar o subir"} imagen<input type="file" accept="image/*" data-imagen="${esc(c.id)}" hidden></label>
+        ${SOLO_LECTURA ? "" : `<label class="btn btn-borde btn-chico">${v ? "Cambiar" : "Tomar o subir"} imagen<input type="file" accept="image/*" data-imagen="${esc(c.id)}" hidden></label>
         ${v ? `<button type="button" class="btn btn-peligro btn-chico" data-imagen-quitar="${esc(c.id)}">Quitar</button>` : ""}`}
       </div>`;
     }

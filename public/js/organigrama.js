@@ -82,36 +82,75 @@ const OrgSCI = (() => {
   }
 
   // ------------------------------------------------------------------ dibujo
-  // Renglones debajo de un puesto (hijos únicos, varios agregados y botones +)
-  function hijosHTML(t, nodo, vista) {
-    const rel = vista.rel;
+  // ¿El puesto "m" está debajo de "t" en la estructura de la norma?
+  function esDescendiente(m, t) { let c = MAPA[m]?.padre; const v = new Set(); while (c && !v.has(c)) { if (c === t) return true; v.add(c); c = MAPA[c]?.padre; } return false; }
+
+  // Renglones debajo de un puesto. Se dibuja SIEMPRE toda la estructura de la
+  // norma (igual que el organigrama de consulta): los puestos que pueden ser
+  // varios aparecen como recuadro vacío hasta que se agrega uno.
+  // ctx = { ref: id de nodo o "pos:CODIGO" del jefe real, codigo }
+  function hijosHTML(t, nodo, vista, ctx) {
     const partes = [];
     if (vista.modo === "referencia") {
-      // Consulta: toda la estructura de la norma, incluidos los puestos que pueden ser varios
       for (const h of hijosDe(t.codigo).filter((x) => !esStaff(x))) partes.push(`<li>${tarjeta(h, null, vista)}${subHTML(h, null, vista)}</li>`);
       return partes;
     }
-    if (!t.permiteMultiples) {
-      for (const h of hijosDe(t.codigo).filter((x) => !esStaff(x) && !x.permiteMultiples)) {
-        partes.push(`<li>${tarjeta(h, rel.unico[h.codigo] || null, vista)}${subHTML(h, rel.unico[h.codigo] || null, vista)}</li>`);
+    const rel = vista.rel;
+    const aquiBase = nodo ? { ref: String(nodo._id), codigo: t.codigo } : !t.permiteMultiples ? { ref: "pos:" + t.codigo, codigo: t.codigo } : ctx;
+    // Debajo de un recuadro vacío solo se muestran (en el lugar de la norma)
+    // los puestos cuyo jefe natural es ese recuadro; así nada sale repetido.
+    const aquiDe = (h) => (aquiBase && aquiBase.via ? (MAPA[h.codigo]?.padre === aquiBase.via ? aquiBase : null) : aquiBase);
+    const aqui = aquiBase && aquiBase.via ? null : aquiBase;
+    const plantillas = hijosDe(t.codigo).filter((x) => !esStaff(x));
+    const extras = multiplesQueCuelganDe(t.codigo).filter((m) => !plantillas.includes(m) && !esDescendiente(m.codigo, t.codigo));
+    for (const h of [...plantillas, ...extras]) {
+      if (!h.permiteMultiples) {
+        const n = rel.unico[h.codigo] || null;
+        partes.push(`<li>${tarjeta(h, n, vista)}${subHTML(h, n, vista)}</li>`);
+        continue;
+      }
+      // Los que ya se agregaron en este lugar
+      const aqui = aquiDe(h);
+      const instancias = aqui ? vista.nodos.filter((n) => !vista._pintados.has(n) && n.codigo === h.codigo && (n.padreNodo === aqui.ref || n.padreNodo === "pos:" + aqui.codigo || (nodo && rel.padre[String(n._id)] === nodo && !n.padreNodo))) : [];
+      instancias.sort((a, b) => String(a.etiqueta).localeCompare(String(b.etiqueta)));
+      const permitido = aqui && padresPermitidos(h.codigo).includes(aqui.codigo);
+      if (instancias.length) {
+        for (const inst of instancias) { vista._pintados.add(inst); partes.push(`<li>${tarjeta(h, inst, vista)}${subHTML(h, inst, vista)}</li>`); }
+        if (vista.editable && permitido) partes.push(`<li class="org-agregar"><button type="button" class="org-mas ${clase(h)}" data-agregar="${esc(h.codigo)}" data-padre="${esc(aqui.ref)}">+ Otra: ${esc(nombreCorto(h.nombre).replace(/ \(.*\)$/, ""))}</button></li>`);
+      } else {
+        // Recuadro vacío en su lugar (como en el de consulta)
+        const key = `g:${h.codigo}:${aqui ? aqui.ref : ""}`;
+        partes.push(`<li><button type="button" class="org-card fila ${clase(h)} vacio fantasma" data-key="${esc(key)}" data-agregar="${esc(h.codigo)}" data-padre="${permitido ? esc(aqui.ref) : ""}" ${permitido ? "" : 'data-bloqueado="1"'} title="${esc(h.nombre)}">
+          <span class="org-sigla">${esc(h.sigla || h.codigo)}</span>
+          <span class="org-txt"><b>${esc(nombreCorto(h.nombre))}</b><span class="org-persona">${vista.editable ? "Toca para agregar" : "Sin asignar"}</span></span>
+        </button>${subHTML(h, null, vista, aqui ? { ...aqui, via: h.codigo } : null)}</li>`);
       }
     }
-    {
-      const set = new Set();
-      if (nodo) for (const h of rel.hijos[String(nodo._id)] || []) if (MAPA[h.codigo]?.permiteMultiples) set.add(h);
-      if (!t.permiteMultiples) for (const h of vista.nodos) if (h.padreNodo === "pos:" + t.codigo && MAPA[h.codigo]) set.add(h);
-      const varios = [...set].sort((a, b) => (MAPA[a.codigo].nivel - MAPA[b.codigo].nivel) || (MAPA[a.codigo].orden - MAPA[b.codigo].orden) || String(a.etiqueta).localeCompare(String(b.etiqueta)));
-      for (const h of varios) partes.push(`<li>${tarjeta(MAPA[h.codigo], h, vista)}${subHTML(MAPA[h.codigo], h, vista)}</li>`);
-      const agregables = multiplesQueCuelganDe(t.codigo);
-      if (vista.editable && agregables.length && (nodo || !t.permiteMultiples)) {
-        partes.push(`<li class="org-agregar">${agregables.map((a) => `<button type="button" class="org-mas ${clase(a)}" data-agregar="${esc(a.codigo)}" data-padre="${nodo ? esc(nodo._id) : "pos:" + esc(t.codigo)}">+ ${esc(nombreCorto(a.nombre).replace(/ \(.*\)$/, ""))}</button>`).join("")}</li>`);
-      }
+    // Los que dependen directo de este puesto y no salieron arriba
+    // (ej. una División sin Rama cuando ya existe otra Rama)
+    if (aqui) {
+      const sueltos = vista.nodos.filter((n) => !vista._pintados.has(n) && MAPA[n.codigo]?.permiteMultiples && (n.padreNodo === aqui.ref || n.padreNodo === "pos:" + aqui.codigo));
+      for (const n of sueltos) { vista._pintados.add(n); partes.push(`<li>${tarjeta(MAPA[n.codigo], n, vista)}${subHTML(MAPA[n.codigo], n, vista)}</li>`); }
     }
     return partes;
   }
-  function subHTML(t, nodo, vista) {
-    const partes = hijosHTML(t, nodo, vista);
+  function subHTML(t, nodo, vista, ctx) {
+    const partes = hijosHTML(t, nodo, vista, ctx);
     return partes.length ? `<ul>${partes.join("")}</ul>` : "";
+  }
+
+  // Staff de Comando: se puede activar o apagar según lo necesite el incidente
+  function staffHTML(lista, vista, nodoDe) {
+    const ref = vista.modo === "referencia";
+    const activo = ref || vista.staffActivo;
+    const interruptor = !ref && vista.editable
+      ? `<button type="button" class="org-switch ${activo ? "on" : ""}" data-staff="${activo ? "0" : "1"}" aria-pressed="${activo}"><i></i>${activo ? "Activado" : "Desactivado"}</button>`
+      : !ref ? `<span class="org-switch-txt">${activo ? "Activado" : "Desactivado"}</span>` : "";
+    return `<div class="org-staff ${activo ? "" : "apagado"}">
+      <div class="org-grupo-titulo">Staff de Comando ${interruptor}</div>
+      ${activo ? `<div class="org-staff-fila">${lista.map((s) => tarjeta(s, nodoDe(s.codigo), vista, "staff")).join("")}</div>`
+        : `<div class="org-staff-off">No activado: el Comandante del Incidente cubre seguridad, información pública y enlace.</div>`}
+    </div>`;
   }
 
   function formulariosArea(seccion) {
@@ -138,6 +177,7 @@ const OrgSCI = (() => {
     const vista = VISTAS.get(cont);
     const v = lienzo(cont);
     vista.rel = relaciones(vista.nodos);
+    vista._pintados = new Set();
     const rel = vista.rel;
     const r = raiz();
     const hijos = hijosDe(r.codigo);
@@ -150,16 +190,15 @@ const OrgSCI = (() => {
       </div>
       <div class="org">
         <div class="org-cima">
-          <div class="org-mando-fila">${tarjeta(r, nodoDe(r.codigo), vista, "grande")}</div>
-          ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando</div><div class="org-staff-fila">${hijos.filter(esStaff).map((s) => tarjeta(s, nodoDe(s.codigo), vista, "staff")).join("")}</div></div>` : ""}
-          ${formulariosArea(r.seccion)}
+          <div class="org-mando-fila">${tarjeta(r, nodoDe(r.codigo), vista, "grande")}${formulariosArea(r.seccion)}</div>
+          ${hijos.some(esStaff) ? staffHTML(hijos.filter(esStaff), vista, nodoDe) : ""}
         </div>
         <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => {
           const n = nodoDe(s.codigo);
           return `<div class="org-col ${clase(s)}">
             ${tarjeta(s, n, vista, "grande")}
             ${formulariosArea(s.seccion)}
-            <ul class="org-lista">${hijosHTML(s, n, vista).join("")}</ul>
+            <ul class="org-lista">${hijosHTML(s, n, vista, { ref: n ? String(n._id) : "pos:" + s.codigo, codigo: s.codigo }).join("")}</ul>
           </div>`;
         }).join("")}</div>
       </div>`;
@@ -371,7 +410,8 @@ const OrgSCI = (() => {
           <ul>${directos.map((d) => { const pp = personaActual(d); return `<li>${esc(tituloDe(MAPA[d.codigo] || { nombre: d.codigo }, d))}: ${pp ? esc(pp.nombre) : "sin asignar"}</li>`; }).join("")}</ul></div>` : ""}`;
 
     const personas = nodo && nodo.personas && nodo.personas.length ? nodo.personas : [{}];
-    const form = !(enReporte && vista.editable) ? "" : `
+    const bloqueado = nuevoMultiple && !padreNodo;
+    const form = !(enReporte && vista.editable) ? "" : bloqueado ? `<p class="cinta-lectura">Para agregar este puesto primero agrega ${esc(padresPermitidos(p.codigo).map((c) => nombreCorto(MAPA[c]?.nombre || c)).join(" o "))}.</p>` : `
       <div class="org-form">
         <h4>${nodo ? "Responsable de este puesto" : nuevoMultiple ? "Agregar " + esc(nombreCorto(p.nombre)) : "Asignar responsable"}</h4>
         ${p.permiteMultiples ? `<label class="campo"><span>Nombre ${nuevoMultiple ? "(ej. División A)" : ""}</span><input type="text" class="pEtiqueta" value="${esc(nodo?.etiqueta || "")}" maxlength="80"></label>` : ""}
@@ -452,7 +492,15 @@ const OrgSCI = (() => {
   // ------------------------------------------------------------------ toques (uno = recuadro, dos = panel)
   let ultimo = { key: null, t: 0 };
   let pendiente = null;
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
+    const sw = e.target.closest(".org-lienzo [data-staff]");
+    if (sw) {
+      const vista = VISTAS.get(sw.closest(".org-vista").parentElement);
+      if (vista && vista.acciones && vista.acciones.staff) {
+        try { await vista.acciones.staff(sw.dataset.staff === "1"); } catch (ex) { SCI.aviso(ex.message); }
+      }
+      return;
+    }
     const el = e.target.closest(".org-lienzo .org-card, .org-lienzo [data-agregar]");
     if (!el) {
       // Clic fuera del recuadro: se cierra
@@ -477,6 +525,12 @@ const OrgSCI = (() => {
     clearTimeout(pendiente);
     pendiente = setTimeout(() => {
       if (vista.modo === "referencia") { abrirPanel(vista, datos); return; }
+      if (el.dataset.bloqueado) {
+        const p = MAPA[el.dataset.agregar];
+        const padres = padresPermitidos(el.dataset.agregar).map((c) => nombreCorto(MAPA[c]?.nombre || c)).join(" o ");
+        SCI.aviso(`Para agregar ${nombreCorto(p.nombre)} primero agrega ${padres}.`, 4000);
+        return;
+      }
       const actual = el.isConnected ? el : cont.querySelector(`[data-key="${CSS.escape(key)}"]`);
       if (actual) abrirPopover(vista, datos, actual);
     }, 260);
@@ -489,5 +543,121 @@ const OrgSCI = (() => {
     }
   }, true);
 
-  return { cargar, posicion, montar, pintarReferencia, cerrarPanel, personaActual, nombreCorto, planFormularios, areas: () => (ORG ? ORG.areas || [] : []) };
+  // ------------------------------------------------------------------ IMAGEN del organigrama (para el SCI-201, punto 18)
+  // Dibuja el organigrama tal cual se armó: Comandante, Staff (si está
+  // activado) y las secciones con las personas asignadas.
+  const COLORES = { "Mando": ["#f0284a", "#ffe8ec"], "Operaciones": ["#ff8a00", "#fff1de"], "Planificación": ["#1e88ff", "#e5f1ff"], "Logística": ["#13b85f", "#e2f8ec"], "Administración y Finanzas": ["#9b4dff", "#f1e8ff"] };
+  function imagenOrganigrama(nodos, staffActivo) {
+    const rel = relaciones(nodos);
+    const r = raiz();
+    const W = 1200, M = 24, GAP = 18;
+    const cv = document.createElement("canvas");
+    const ctx = cv.getContext("2d");
+    const fuente = (px, negrita) => `${negrita ? "700 " : ""}${px}px Arial, Helvetica, sans-serif`;
+    const lineas = (texto, ancho, px, negrita) => {
+      ctx.font = fuente(px, negrita);
+      const out = []; let actual = "";
+      for (const palabra of String(texto).split(/\s+/)) {
+        const prueba = actual ? actual + " " + palabra : palabra;
+        if (ctx.measureText(prueba).width > ancho && actual) { out.push(actual); actual = palabra; } else actual = prueba;
+      }
+      if (actual) out.push(actual);
+      return out;
+    };
+    const medirCaja = (titulo, persona, ancho) => {
+      const l1 = lineas(titulo, ancho - 24, 19, true), l2 = lineas(persona, ancho - 24, 17, false);
+      return { l1, l2, alto: 16 + l1.length * 23 + l2.length * 21 + 8 };
+    };
+    const ops = []; // se mide primero y se dibuja después
+    const caja = (x, y, ancho, titulo, persona, seccion, fuerte) => {
+      const m = medirCaja(titulo, persona, ancho);
+      ops.push({ t: "caja", x, y, ancho, alto: m.alto, m, seccion, fuerte });
+      return m.alto;
+    };
+    const linea = (x1, y1, x2, y2) => ops.push({ t: "linea", x1, y1, x2, y2 });
+    const nombreDe = (n) => (n ? (personaActual(n)?.nombre || "Sin asignar") : "Sin asignar");
+    const tituloNodo = (p, n) => p.nombre + (n && n.etiqueta ? " — " + n.etiqueta : "");
+
+    // Comandante
+    let y = M;
+    const anchoCI = 460, xCI = (W - anchoCI) / 2;
+    const ci = rel.unico[r.codigo];
+    const altoCI = caja(xCI, y, anchoCI, r.nombre, nombreDe(ci), "Mando", true);
+    let base = y + altoCI;
+    // Staff de Comando
+    const staff = staffActivo ? hijosDe(r.codigo).filter(esStaff).filter((s) => rel.unico[s.codigo] && personaActual(rel.unico[s.codigo])) : [];
+    if (staff.length) {
+      const anchoS = 330, total = staff.length * anchoS + (staff.length - 1) * GAP;
+      let x = (W - total) / 2;
+      const yS = base + 50;
+      linea(W / 2, base, W / 2, yS - 18);
+      linea(x + anchoS / 2, yS - 18, x + (staff.length - 1) * (anchoS + GAP) + anchoS / 2, yS - 18);
+      let maxA = 0;
+      for (const s of staff) { linea(x + anchoS / 2, yS - 18, x + anchoS / 2, yS); maxA = Math.max(maxA, caja(x, yS, anchoS, s.nombre, nombreDe(rel.unico[s.codigo]), "Mando", false)); x += anchoS + GAP; }
+      base = yS + maxA;
+    }
+    // Secciones con alguien asignado
+    const secciones = hijosDe(r.codigo).filter((h) => !esStaff(h)).filter((sec) => nodos.some((n) => personaActual(n) && MAPA[n.codigo] && MAPA[n.codigo].seccion === sec.seccion));
+    let fondo = base;
+    if (secciones.length) {
+      const k = secciones.length;
+      const anchoCol = (W - 2 * M - (k - 1) * GAP) / k;
+      const yBarra = base + 40, yCol = yBarra + 24;
+      linea(W / 2, base, W / 2, yBarra);
+      const centros = secciones.map((_, i) => M + i * (anchoCol + GAP) + anchoCol / 2);
+      if (k > 1) linea(centros[0], yBarra, centros[k - 1], yBarra);
+      secciones.forEach((sec, i) => {
+        const x0 = M + i * (anchoCol + GAP);
+        linea(centros[i], yBarra, centros[i], yCol);
+        const jefe = rel.unico[sec.codigo];
+        const altoJ = caja(x0, yCol, anchoCol, sec.nombre, jefe ? nombreDe(jefe) : "Sin asignar (lo cubre el Comandante)", sec.seccion, true);
+        let yy = yCol + altoJ + 12;
+        // Puestos de la sección en árbol (solo los activados)
+        const raices = nodos.filter((n) => n !== jefe && MAPA[n.codigo] && MAPA[n.codigo].seccion === sec.seccion && (!rel.padre[String(n._id)] || rel.padre[String(n._id)] === jefe || MAPA[rel.padre[String(n._id)].codigo]?.seccion !== sec.seccion));
+        const dibujar = (n, nivel, xPadre) => {
+          const sangria = 26 * nivel;
+          const x = x0 + 18 + sangria, ancho = anchoCol - 18 - sangria;
+          const p = MAPA[n.codigo];
+          linea(xPadre, yy - 12, xPadre, yy + 22);
+          linea(xPadre, yy + 22, x, yy + 22);
+          const alto = caja(x, yy, ancho, tituloNodo(p, n), nombreDe(n), sec.seccion, false);
+          const yInicio = yy;
+          yy += alto + 10;
+          for (const h of (rel.hijos[String(n._id)] || []).sort((a, b) => (MAPA[a.codigo]?.orden || 0) - (MAPA[b.codigo]?.orden || 0))) dibujar(h, nivel + 1, x + 12);
+          return yInicio;
+        };
+        for (const n of raices.sort((a, b) => (MAPA[a.codigo]?.nivel || 9) - (MAPA[b.codigo]?.nivel || 9) || (MAPA[a.codigo]?.orden || 0) - (MAPA[b.codigo]?.orden || 0))) dibujar(n, 0, x0 + 9);
+        fondo = Math.max(fondo, yy);
+      });
+    }
+    // Dibujo
+    cv.width = W;
+    cv.height = Math.ceil(fondo + M);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "#9aa4b1"; ctx.lineWidth = 2;
+    for (const o of ops.filter((x) => x.t === "linea")) { ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke(); }
+    for (const o of ops.filter((x) => x.t === "caja")) {
+      const [fuerte, claro] = COLORES[o.seccion] || COLORES.Mando;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(o.x, o.y, o.ancho, o.alto, 10); else ctx.rect(o.x, o.y, o.ancho, o.alto);
+      ctx.fillStyle = o.fuerte ? fuerte : claro; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = fuerte; ctx.stroke();
+      let ty = o.y + 12;
+      ctx.textBaseline = "top";
+      ctx.fillStyle = o.fuerte ? "#ffffff" : "#1d2733";
+      ctx.font = fuente(19, true);
+      for (const l of o.m.l1) { ctx.fillText(l, o.x + 12, ty); ty += 23; }
+      ctx.font = fuente(17, false);
+      ctx.fillStyle = o.fuerte ? "#ffffff" : "#3a4552";
+      for (const l of o.m.l2) { ctx.fillText(l, o.x + 12, ty); ty += 21; }
+    }
+    return cv.toDataURL("image/png");
+  }
+  // Huella para saber si el organigrama cambió desde la última imagen
+  function firmaOrganigrama(nodos, staffActivo) {
+    return JSON.stringify([staffActivo ? 1 : 0, nodos.map((n) => [String(n._id), n.codigo, n.etiqueta || "", n.padreNodo || "", personaActual(n)?.nombre || ""])]);
+  }
+
+  const esStaffCodigo = (codigo) => !!(MAPA[codigo] && esStaff(MAPA[codigo]));
+  return { cargar, posicion, montar, imagenOrganigrama, firmaOrganigrama, esStaff: esStaffCodigo, pintarReferencia, cerrarPanel, personaActual, nombreCorto, planFormularios, areas: () => (ORG ? ORG.areas || [] : []) };
 })();

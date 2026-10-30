@@ -98,6 +98,9 @@ const incidenteSchema = new mongoose.Schema(
     asignaciones: [asignacionSchema],
     victimas: [victimaSchema],
     organigrama: [nodoOrganigramaSchema],
+    staffActivo: { type: Boolean },              // Staff de Comando encendido / apagado
+    organigramaImagen: { type: String, default: "" }, // imagen del organigrama tal cual se armó (SCI-201, punto 18)
+    organigramaFirma: { type: String, default: "" },  // huella para saber si la imagen está al día
     bitacora: [bitacoraSchema],
   },
   { timestamps: true }
