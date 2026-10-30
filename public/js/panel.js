@@ -295,7 +295,7 @@
     $("qrDescargar").href = urlQR;
     $("qrDescargar").download = `QR_${DETALLE.folio}_${a.formulario}${a.etiqueta ? "_" + a.etiqueta.replace(/\W+/g, "") : ""}.png`;
     $("qrEnlace").value = a.enlace;
-    $("qrAbrir").href = a.enlace;
+    $("qrAbrir").href = a.enlace + "&vista=admin"; // revisar sin marcar la hora de apertura
     $("qrResp").textContent = a.responsable?.nombre ? `Responsable: ${a.responsable.nombre}` : "Sin responsable asignado todavía";
     const msj = `🚨 *SISTEMA DE COMANDO DE INCIDENTES — Cruz Roja*\nIncidente: ${DETALLE.nombre} (${DETALLE.folio})\nTe toca llenar: *${a.formulario} — ${a.titulo}*${a.etiqueta ? " (" + a.etiqueta + ")" : ""}\nAbre este enlace: ${a.enlace}`;
     let tel = String(a.responsable?.telefono || "").replace(/\D/g, "");

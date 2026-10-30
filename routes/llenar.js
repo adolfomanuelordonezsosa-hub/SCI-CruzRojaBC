@@ -30,8 +30,28 @@ router.get("/:token", async (req, res, next) => {
     if (!r) return res.status(404).json({ error: "Este enlace no es válido o ya fue reemplazado. Pide el QR nuevo al administrador." });
     const { inc, a } = r;
     const f = obtenerFormulario(a.formulario);
-    if (!a.abiertoPrimeraVez) {
-      await Incidente.updateOne({ _id: inc._id, "asignaciones._id": a._id }, { $set: { "asignaciones.$.abiertoPrimeraVez": new Date() } });
+    // La primera vez que el RESPONSABLE abre su sección se registran solas
+    // la apertura y la "fecha y hora de preparación" del formulario.
+    // (Cuando la administración abre el enlace para revisarlo, ?vista=admin,
+    // no se marca nada.)
+    const esVistaAdmin = req.query.vista === "admin";
+    a.datos = a.datos || {};
+    if (!esVistaAdmin && inc.estado === "activo") {
+      const ahora = new Date();
+      const llevaFechaPrep = f && f.campos.some((c) => c.id === "fechaPrep" && c.autoApertura);
+      if (llevaFechaPrep && !a.datos.fechaPrep) {
+        const set = { "asignaciones.$.datos.fechaPrep": ahora.toISOString() };
+        if (!a.abiertoPrimeraVez) set["asignaciones.$.abiertoPrimeraVez"] = ahora;
+        // Solo se escribe si sigue vacía (por si dos celulares abren al mismo tiempo)
+        const r2 = await Incidente.updateOne(
+          { _id: inc._id, asignaciones: { $elemMatch: { _id: a._id, "datos.fechaPrep": { $in: [null, ""] } } } },
+          { $set: set }
+        );
+        if (r2.modifiedCount) a.datos.fechaPrep = set["asignaciones.$.datos.fechaPrep"];
+        else a.datos.fechaPrep = (await buscarPorToken(req.params.token))?.a?.datos?.fechaPrep || "";
+      } else if (!a.abiertoPrimeraVez) {
+        await Incidente.updateOne({ _id: inc._id, "asignaciones._id": a._id }, { $set: { "asignaciones.$.abiertoPrimeraVez": ahora } });
+      }
     }
     res.json({
       incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio },
@@ -54,6 +74,8 @@ router.put("/:token", async (req, res, next) => {
     if (a.estado === "terminado") return res.status(423).json({ error: "Esta sección ya se marcó como terminada. Pide a la administración que la reabra si necesitas cambiarla." });
 
     const datos = limpiarDatos(a.formulario, req.body.datos);
+    // Los campos que pone el sistema (fecha de preparación) no los cambia el celular
+    if (a.datos && a.datos.fechaPrep) datos.fechaPrep = a.datos.fechaPrep;
     const terminar = req.body.terminar === true;
     const versionCliente = Number.isFinite(Number(req.body.version)) ? Number(req.body.version) : 0;
     const avance = calcularAvance(a.formulario, datos);

@@ -15,6 +15,7 @@
 //    tabla      -> filas con "columnas" (cada columna tiene tipo propio)
 //    imagen     -> foto / croquis subido desde el celular
 //    firma      -> nombre + firma dibujada con el dedo
+//    ubicacion  -> descripción + punto en el mapa (GPS del celular o búsqueda)
 //
 //  "auto": "incidente.nombre" (u otro dato) rellena el campo solo con la
 //  información del incidente y lo deja bloqueado.
@@ -23,7 +24,9 @@
 // =====================================================================
 
 const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
-const FECHA_PREP = (n) => ({ id: "fechaPrep", etiqueta: n ? `${n}. Fecha y hora de preparación` : "Fecha y hora de preparación", tipo: "fechahora", ancho: "medio" });
+// La fecha/hora de preparación se registra SOLA la primera vez que el
+// responsable abre su QR (cada sección tiene la suya) y no se puede editar.
+const FECHA_PREP = (n) => ({ id: "fechaPrep", etiqueta: n ? `${n}. Fecha y hora de preparación` : "Fecha y hora de preparación", tipo: "fechahora", autoApertura: true, ancho: "medio" });
 const PERIODO = (a, b, c) => [
   { id: "periodo", etiqueta: `${a}. Periodo Operacional No.`, tipo: "numero", ancho: "tercio" },
   { id: "periodoInicio", etiqueta: `${b}. Fecha/Hora inicio del periodo`, tipo: "fechahora", ancho: "tercio" },
@@ -47,10 +50,10 @@ const FORMULARIOS = [
       { id: "objetivos", etiqueta: "5. Objetivos operacionales", tipo: "area" },
       { id: "estrategias", etiqueta: "6. Estrategias", tipo: "area" },
       { id: "tacticas", etiqueta: "7. Tácticas", tipo: "area" },
-      { id: "ubicacionPC", etiqueta: "8. Ubicación del Puesto de Comando (PC)", tipo: "texto", ancho: "medio" },
-      { id: "ubicacionAE", etiqueta: "9. Ubicación del Área de Espera (AE)", tipo: "texto", ancho: "medio" },
-      { id: "rutaIngreso", etiqueta: "10. Ruta de ingreso", tipo: "texto", ancho: "medio" },
-      { id: "rutaEgreso", etiqueta: "11. Ruta de egreso", tipo: "texto", ancho: "medio" },
+      { id: "ubicacionPC", etiqueta: "8. Ubicación del Puesto de Comando (PC)", tipo: "ubicacion", ancho: "medio" },
+      { id: "ubicacionAE", etiqueta: "9. Ubicación del Área de Espera (AE)", tipo: "ubicacion", ancho: "medio" },
+      { id: "rutaIngreso", etiqueta: "10. Ruta de ingreso", tipo: "ubicacion", ancho: "medio" },
+      { id: "rutaEgreso", etiqueta: "11. Ruta de egreso", tipo: "ubicacion", ancho: "medio" },
       { id: "mensajeSeguridad", etiqueta: "12. Mensaje general de seguridad", tipo: "area", ancho: "medio" },
       { id: "canales", etiqueta: "13. Distribución de canales de comunicación", tipo: "area", ancho: "medio" },
       { id: "croquis", etiqueta: "15. Mapa situacional o croquis del incidente", tipo: "imagen" },
@@ -105,7 +108,7 @@ const FORMULARIOS = [
           { id: "responsable", etiqueta: "Nombre del responsable bajo su cargo", tipo: "texto", catalogo: "personal" },
           { id: "posicion", etiqueta: "Posición a desempeñar", tipo: "texto" },
           { id: "asignacion", etiqueta: "Asignación táctica", tipo: "texto" },
-          { id: "ubicacion", etiqueta: "Ubicación", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "Ubicación", tipo: "ubicacion" },
           { id: "personas", etiqueta: "No. personas a cargo", tipo: "numero" },
           { id: "observaciones", etiqueta: "Observaciones", tipo: "texto" },
         ],
@@ -129,7 +132,7 @@ const FORMULARIOS = [
           { id: "sistema", etiqueta: "6. Sistema / Equipo", tipo: "texto" },
           { id: "canal", etiqueta: "7. Canal", tipo: "texto", catalogo: "canales" },
           { id: "asignadoA", etiqueta: "8. Asignado a", tipo: "texto", catalogo: "personal" },
-          { id: "ubicacion", etiqueta: "9. Ubicación", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "9. Ubicación", tipo: "ubicacion" },
           { id: "observaciones", etiqueta: "10. Observaciones", tipo: "texto" },
         ],
       },
@@ -152,7 +155,7 @@ const FORMULARIOS = [
         id: "instalaciones", etiqueta: "A. Instalaciones de asistencia médica en el incidente (UM)", tipo: "tabla",
         columnas: [
           { id: "nombre", etiqueta: "7. Nombre", tipo: "texto" },
-          { id: "ubicacion", etiqueta: "8. Ubicación geográfica", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "8. Ubicación geográfica", tipo: "ubicacion" },
           { id: "responsable", etiqueta: "9. Responsable y contacto", tipo: "texto" },
           { id: "servicio", etiqueta: "10. Tipo de servicio que presta", tipo: "texto" },
           { id: "observaciones", etiqueta: "11. Observaciones", tipo: "texto" },
@@ -162,7 +165,7 @@ const FORMULARIOS = [
         id: "hospitales", etiqueta: "C. Hospitales de potencial derivación de víctimas", tipo: "tabla",
         columnas: [
           { id: "nombre", etiqueta: "17. Nombre hospital", tipo: "texto", catalogo: "hospitales" },
-          { id: "ubicacion", etiqueta: "18. Ubicación geográfica", tipo: "texto" },
+          { id: "ubicacion", etiqueta: "18. Ubicación geográfica", tipo: "ubicacion" },
           { id: "responsable", etiqueta: "19. Responsable y contacto", tipo: "texto" },
           { id: "servicio", etiqueta: "20. Tipo de servicio disponible", tipo: "texto" },
           { id: "observaciones", etiqueta: "21. Observaciones", tipo: "texto" },
@@ -300,17 +303,22 @@ function obtenerFormulario(codigo) {
 
 // Cuenta cuántos campos "llenables" tiene un formulario y cuántos ya tienen
 // algo escrito. Sirve para la barra de progreso del panel.
+function ubicacionLlena(v) {
+  return !!(v && typeof v === "object" && (String(v.texto || "").trim() || Number.isFinite(v.lat)));
+}
+
 function calcularAvance(codigo, datos = {}) {
   const f = obtenerFormulario(codigo);
   if (!f) return 0;
-  const campos = f.campos.filter((c) => c.tipo !== "aviso" && !c.auto);
+  const campos = f.campos.filter((c) => c.tipo !== "aviso" && !c.auto && !c.autoApertura);
   if (!campos.length) return 100;
   let llenos = 0;
   for (const c of campos) {
     const v = datos[c.id];
-    if (c.tipo === "tabla") { if (Array.isArray(v) && v.some((fila) => Object.values(fila || {}).some((x) => String(x || "").trim()))) llenos++; }
+    if (c.tipo === "tabla") { if (Array.isArray(v) && v.some((fila) => Object.values(fila || {}).some((x) => (x && typeof x === "object" ? ubicacionLlena(x) : String(x || "").trim())))) llenos++; }
     else if (c.tipo === "casillas") { if (Array.isArray(v) && v.length) llenos++; }
     else if (c.tipo === "firma") { if (v && (v.nombre || v.trazo)) llenos++; }
+    else if (c.tipo === "ubicacion") { if (ubicacionLlena(v)) llenos++; }
     else if (v !== undefined && v !== null && String(v).trim() !== "") llenos++;
   }
   return Math.round((llenos / campos.length) * 100);

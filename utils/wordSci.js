@@ -69,8 +69,21 @@ function imagenDesdeBuffer(buf, anchoMax, altoMax) {
   } catch { return null; }
 }
 
+function ubicacionComoTexto(v) {
+  if (!v) return "";
+  if (typeof v === "string") return v;
+  const lineas = [];
+  if (v.texto) lineas.push(v.texto);
+  if (Number.isFinite(v.lat) && Number.isFinite(v.lng)) {
+    lineas.push(`Coordenadas: ${v.lat}, ${v.lng}${v.origen === "gps" ? ` (GPS${v.precision ? " ±" + v.precision + " m" : ""})` : ""}`);
+    lineas.push(`https://maps.google.com/?q=${v.lat},${v.lng}`);
+  }
+  return lineas.join("\n");
+}
+
 function valorComoTexto(campo, v) {
   if (v === undefined || v === null) return "";
+  if (campo.tipo === "ubicacion") return ubicacionComoTexto(v);
   if (campo.tipo === "fechahora") return fmtFecha(v);
   if (Array.isArray(v)) return v.join(", ");
   return String(v);

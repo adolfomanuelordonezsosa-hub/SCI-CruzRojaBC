@@ -24,6 +24,18 @@ function valorCampo(campo, v) {
       const trazo = typeof v.trazo === "string" && v.trazo.startsWith("data:image/png;base64,") && v.trazo.length < 400000 ? v.trazo : "";
       return { nombre: texto(v.nombre, 200), trazo, fecha: trazo || v.nombre ? texto(v.fecha, 40) : "" };
     }
+    case "ubicacion": {
+      if (typeof v === "string") return { texto: texto(v, 500) }; // datos viejos de texto
+      if (!v || typeof v !== "object") return { texto: "" };
+      const lat = Number(v.lat), lng = Number(v.lng);
+      const valida = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && v.lat !== "" && v.lat !== null;
+      return {
+        texto: texto(v.texto, 500),
+        ...(valida ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 } : {}),
+        ...(valida && Number.isFinite(Number(v.precision)) ? { precision: Math.round(Number(v.precision)) } : {}),
+        ...(valida ? { origen: v.origen === "gps" ? "gps" : "busqueda" } : {}),
+      };
+    }
     case "imagen":
       return typeof v === "string" && v.startsWith("/uploads/") ? v.slice(0, 300) : "";
     case "tabla": {
@@ -44,7 +56,7 @@ function limpiarDatos(codigo, datos) {
   const salida = {};
   if (!f || !datos || typeof datos !== "object") return salida;
   for (const campo of f.campos) {
-    if (campo.tipo === "aviso" || campo.auto) continue;
+    if (campo.tipo === "aviso" || campo.auto || campo.autoApertura) continue;
     if (datos[campo.id] === undefined) continue;
     salida[campo.id] = valorCampo(campo, datos[campo.id]);
   }
