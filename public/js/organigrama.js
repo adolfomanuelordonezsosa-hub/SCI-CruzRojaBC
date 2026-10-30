@@ -65,7 +65,7 @@ const OrgSCI = (() => {
   function etiquetaTurno(p) {
     if (!p || (!p.turnoInicio && !p.turnoFin)) return "";
     const h = (v) => v ? new Date(v).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "…";
-    return `🕒 ${h(p.turnoInicio)} – ${h(p.turnoFin)}`;
+    return `Turno: ${h(p.turnoInicio)} – ${h(p.turnoFin)}`;
   }
 
   function tarjetaRef(p) {
@@ -73,7 +73,7 @@ const OrgSCI = (() => {
     return `<button type="button" class="org-card ref ${p.tipo === "Sección" ? "seccion" : ""} ${!p.padre ? "mando" : ""}" data-ref="${esc(p.codigo)}">
       <span class="org-sigla">${esc(p.sigla || p.codigo)}</span>
       <b>${esc(p.nombre)}</b>
-      <small>${p.permiteMultiples ? "✚ pueden ser varios · " : ""}${nf} función(es)</small>
+      <small>${p.permiteMultiples ? "Pueden ser varios · " : ""}${nf} función(es)</small>
     </button>`;
   }
 
@@ -93,10 +93,10 @@ const OrgSCI = (() => {
     return `<button type="button" class="org-card ${estado} ${t.tipo === "Sección" ? "seccion" : ""} ${!t.padre ? "mando" : ""}" ${dataAttr}>
       <span class="org-sigla">${esc(t.sigla || t.codigo)}</span>
       <b>${esc(t.nombre)}${nodo && nodo.etiqueta ? ` — ${esc(nodo.etiqueta)}` : ""}</b>
-      ${persona ? `<span class="org-persona">👤 ${esc(persona.nombre)}</span>` : nodo ? `<span class="org-persona vacio">Sin responsable</span>` : jefeTxt}
+      ${persona ? `<span class="org-persona">${esc(persona.nombre)}</span>` : nodo ? `<span class="org-persona vacio">Sin responsable</span>` : jefeTxt}
       ${persona && etiquetaTurno(persona) ? `<small>${etiquetaTurno(persona)}</small>` : ""}
       ${nodo && (nodo.personas || []).length > 1 ? `<small>+${nodo.personas.length - 1} en otros turnos</small>` : ""}
-      ${cuantos ? `<span class="org-acargo">👥 ${cuantos} a cargo</span>` : ""}
+      ${cuantos ? `<span class="org-acargo">${cuantos} a cargo</span>` : ""}
     </button>`;
   }
 
@@ -106,23 +106,40 @@ const OrgSCI = (() => {
     return `<li>${tarjetaRef(p)}${hijos.length ? `<ul>${hijos.map(ramaRef).join("")}</ul>` : ""}</li>`;
   }
 
+  // El organigrama se dibuja a la izquierda y el detalle del puesto en un
+  // panel a la derecha (el organigrama sigue visible). Si el organigrama se
+  // vuelve a dibujar (actualización automática), el panel NO se cierra.
+  let SELECCION = null; // { cont, attr, valor }
+  function dibujar(cont, html) {
+    let vista = cont.querySelector(":scope > .org-vista");
+    if (!vista) {
+      cont.innerHTML = `<div class="org-vista"><div class="org-lienzo"></div><aside class="org-panel oculto" aria-label="Detalle del puesto"></aside></div>`;
+      vista = cont.querySelector(":scope > .org-vista");
+    }
+    vista.querySelector(".org-lienzo").innerHTML = html;
+    marcarSeleccion();
+  }
+  function marcarSeleccion() {
+    document.querySelectorAll(".org-card.seleccionado").forEach((c) => c.classList.remove("seleccionado"));
+    if (!SELECCION) return;
+    SELECCION.cont.querySelector(`[${SELECCION.attr}="${CSS.escape(SELECCION.valor)}"]`)?.classList.add("seleccionado");
+  }
+
   async function pintarReferencia(cont) {
-    cont.innerHTML = `<div class="vacio">Cargando organigrama…</div>`;
+    if (!cont.querySelector(".org-vista")) cont.innerHTML = `<div class="vacio">Cargando organigrama…</div>`;
     try { await cargar(true); } catch (e) { cont.innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
     const r = raiz();
     const hijos = hijosDe(r.codigo);
-    cont.innerHTML = `
-      <p class="ayuda" style="margin-top:0">${ORG.fuente === "sql"
-        ? `✅ Estructura tomada de tu SQL Server · última sincronización ${SCI.fecha(ORG.actualizado)}`
-        : `ℹ️ Estructura integrada en el sistema (todavía no se sincroniza desde SQL Server). Es la misma de <b>02_organigrama.sql</b>.`}
-        · Toca cualquier puesto para ver sus funciones, limitaciones y formularios.</p>
+    if (cont.querySelector(":scope > .vacio")) cont.innerHTML = "";
+    dibujar(cont, `
+      <p class="ayuda" style="margin-top:0">${ORG.fuente === "sql" ? `Estructura cargada desde SQL Server (actualizada el ${SCI.fecha(ORG.actualizado)}). ` : ""}Toca cualquier puesto para ver a la derecha sus funciones, limitaciones y formularios.</p>
       <div class="org">
         <div class="org-mando-fila">${tarjetaRef(r)}</div>
         ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando · reporta directo al ${esc(r.sigla || r.codigo)}</div><div class="org-staff-fila">${hijos.filter(esStaff).map(tarjetaRef).join("")}</div></div>` : ""}
         <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => `
           <div class="org-col"><ul class="org-arbol raiz">${ramaRef(s)}</ul></div>`).join("")}
         </div>
-      </div>`;
+      </div>`);
   }
 
   // ------------------------------------------------------------------ vista por incidente
@@ -158,7 +175,7 @@ const OrgSCI = (() => {
     const r = raiz();
     const hijos = hijosDe(r.codigo);
     const activos = nodos.filter((n) => personaActual(n)).length;
-    cont.innerHTML = `
+    dibujar(cont, `
       <div class="org-resumen">
         <span><b>${activos}</b> puesto(s) con responsable</span>
         <span class="org-leyenda"><i class="l-activo"></i>Con responsable <i class="l-sinpersona"></i>Activado sin persona <i class="l-inactivo"></i>Sin activar (lo cubre su jefe)</span>
@@ -168,7 +185,7 @@ const OrgSCI = (() => {
         <div class="org-mando-fila"><ul class="org-arbol raiz sin-linea">${`<li>${tarjetaNodo(r, rel.unico[r.codigo] || null, rel)}</li>`}</ul></div>
         ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando</div><div class="org-staff-fila">${hijos.filter(esStaff).map((s) => tarjetaNodo(s, rel.unico[s.codigo] || null, rel)).join("")}</div></div>` : ""}
         <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => `<div class="org-col"><ul class="org-arbol raiz">${ramaIncidente(s, rel.unico[s.codigo] || null, rel, editable)}</ul></div>`).join("")}</div>
-      </div>`;
+      </div>`);
   }
 
   // ------------------------------------------------------------------ detalle de un puesto (modal)
@@ -193,10 +210,10 @@ const OrgSCI = (() => {
       ${p.descripcion ? `<p>${esc(p.descripcion)}</p>` : ""}
       <div class="resumen-inc" style="grid-template-columns:repeat(2,1fr)">
         <div class="dato"><small>Reporta a</small><b>${jefe ? esc(jefe.nombre) : "— (máxima autoridad del incidente)"}</b></div>
-        <div class="dato"><small>Puestos a su cargo</small><b>${hijos.length ? hijos.map((h) => esc(h.nombre) + (h.permiteMultiples ? " ✚" : "")).join("<br>") : "Ninguno"}</b></div>
+        <div class="dato"><small>Puestos a su cargo</small><b>${hijos.length ? hijos.map((h) => esc(h.nombre) + (h.permiteMultiples ? " (varios)" : "")).join("<br>") : "Ninguno"}</b></div>
       </div>
       ${p.siempreActiva ? `<p class="cinta-lectura">Este puesto existe en TODOS los incidentes.</p>` : ""}
-      ${p.permiteMultiples ? `<p class="ayuda">✚ Puede haber varios en un mismo incidente (cada uno con su nombre, ej. "División A").</p>` : ""}
+      ${p.permiteMultiples ? `<p class="ayuda">Puede haber varios en un mismo incidente (cada uno con su nombre, ej. "División A").</p>` : ""}
       ${listaFunciones(p)}${listaFormularios(p)}`);
   }
 
@@ -210,7 +227,7 @@ const OrgSCI = (() => {
       <label class="campo"><span>Turno desde</span><input type="datetime-local" class="pIni" value="${local(p.turnoInicio)}"></label>
       <label class="campo"><span>Turno hasta</span><input type="datetime-local" class="pFin" value="${local(p.turnoFin)}"></label>
       <input type="hidden" class="pId" value="${esc(p.personalId || "")}">
-      <button type="button" class="btn btn-peligro btn-chico org-quitar-persona" title="Quitar">✕</button>
+      <button type="button" class="btn btn-peligro btn-chico org-quitar-persona" title="Quitar">Quitar</button>
     </div>`;
   }
 
@@ -231,7 +248,7 @@ const OrgSCI = (() => {
     const info = `
       <div class="resumen-inc" style="grid-template-columns:repeat(3,1fr)">
         <div class="dato"><small>Responsable ahora</small><b>${persona ? esc(persona.nombre) : "—"}</b>${persona && persona.telefono ? `<br><small>${esc(persona.telefono)}</small>` : ""}</div>
-        <div class="dato"><small>Reporta a (responsable directo)</small><b>${jefeNodo ? esc(MAPA[jefeNodo.codigo]?.nombre || jefeNodo.codigo) + (jefeNodo.etiqueta ? " — " + esc(jefeNodo.etiqueta) : "") : p.padre ? "Su jefe no está activado" : "—"}</b>${jefePersona ? `<br><small>👤 ${esc(jefePersona.nombre)}</small>` : ""}</div>
+        <div class="dato"><small>Reporta a (responsable directo)</small><b>${jefeNodo ? esc(MAPA[jefeNodo.codigo]?.nombre || jefeNodo.codigo) + (jefeNodo.etiqueta ? " — " + esc(jefeNodo.etiqueta) : "") : p.padre ? "Su jefe no está activado" : "—"}</b>${jefePersona ? `<br><small>${esc(jefePersona.nombre)}</small>` : ""}</div>
         <div class="dato"><small>Personas a su cargo</small><b>${nodo ? rel.aCargo(nodo) : 0}</b></div>
       </div>
       ${directos.length ? `<div class="org-directos"><h4>A su cargo directo</h4><ul>${directos.map((d) => { const pp = personaActual(d); return `<li><b>${esc(MAPA[d.codigo]?.nombre || d.codigo)}${d.etiqueta ? " — " + esc(d.etiqueta) : ""}</b>: ${pp ? esc(pp.nombre) : "<i>sin responsable</i>"}${rel.aCargo(d) ? ` · ${rel.aCargo(d)} a su cargo` : ""}</li>`; }).join("")}</ul></div>` : ""}
@@ -266,7 +283,7 @@ const OrgSCI = (() => {
     const buscarPersonal = async (q) => {
       try {
         sugeridos = await SCI.api(`/api/admin/personal?posicion=${encodeURIComponent(p.codigo)}&delegacion=${encodeURIComponent(inc.delegacion || "")}&q=${encodeURIComponent(q || "")}`);
-        $("dlPersonal").innerHTML = sugeridos.map((x) => `<option value="${esc(x.nombre)}">${x.capacitado ? "⭐ Capacitado · " : ""}${esc(x.puesto || "")} ${esc(x.delegacion || "")}</option>`).join("");
+        $("dlPersonal").innerHTML = sugeridos.map((x) => `<option value="${esc(x.nombre)}">${x.capacitado ? "Capacitado para este puesto · " : ""}${esc(x.puesto || "")} ${esc(x.delegacion || "")}</option>`).join("");
       } catch {}
     };
     buscarPersonal("");
@@ -314,45 +331,51 @@ const OrgSCI = (() => {
     });
   }
 
-  // ------------------------------------------------------------------ modal propio
+  // ------------------------------------------------------------------ panel lateral derecho
+  let CONT_PANEL = null;
   function mostrarModal(titulo, sub, html) {
-    let m = $("modalOrg");
-    if (!m) {
-      document.body.insertAdjacentHTML("beforeend", `<div class="modal-fondo oculto" id="modalOrg"><div class="modal" style="max-width:820px">
-        <div class="modal-cab"><div><div class="ayuda" id="orgSub"></div><h2 id="orgTitulo"></h2></div><button class="cerrar" id="orgCerrar" aria-label="Cerrar">×</button></div>
-        <div class="modal-cuerpo" id="orgCuerpo"></div></div></div>`);
-      m = $("modalOrg");
-      $("orgCerrar").addEventListener("click", cerrarModal);
-      m.addEventListener("click", (e) => { if (e.target === m) cerrarModal(); });
-    }
-    $("orgTitulo").innerHTML = titulo;
-    $("orgSub").innerHTML = sub;
-    $("orgCuerpo").innerHTML = html;
-    m.classList.remove("oculto");
-    document.body.style.overflow = "hidden";
+    const cont = CONT_PANEL || (CTX && CTX.cont);
+    const panel = cont && cont.querySelector(".org-panel");
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="org-panel-cab">
+        <div><div class="ayuda">${sub}</div><h3>${titulo}</h3></div>
+        <button type="button" class="org-panel-cerrar" aria-label="Cerrar">×</button>
+      </div>
+      <div class="org-panel-cuerpo">${html}</div>`;
+    panel.classList.remove("oculto");
+    panel.closest(".org-vista").classList.add("con-panel");
+    panel.querySelector(".org-panel-cerrar").addEventListener("click", cerrarModal);
+    panel.querySelector(".org-panel-cuerpo").scrollTop = 0;
+    marcarSeleccion();
   }
   function cerrarModal() {
-    $("modalOrg")?.classList.add("oculto");
-    if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
+    document.querySelectorAll(".org-panel").forEach((p) => { p.classList.add("oculto"); p.innerHTML = ""; p.closest(".org-vista")?.classList.remove("con-panel"); });
+    SELECCION = null;
+    marcarSeleccion();
   }
-  const modalAbierto = () => $("modalOrg") && !$("modalOrg").classList.contains("oculto");
+  const modalAbierto = () => !!document.querySelector(".org-panel:not(.oculto)");
 
   // Clics en las tarjetas (para las dos vistas)
   document.addEventListener("click", (e) => {
-    const ref = e.target.closest("[data-ref]");
-    if (ref) { abrirDetalleRef(ref.dataset.ref); return; }
-    if (!CTX) return;
-    const n = e.target.closest("[data-nodo]");
-    if (n && CTX.cont.contains(n)) { abrirDetalleNodo({ nodoId: n.dataset.nodo }); return; }
-    const a = e.target.closest("[data-activar]");
-    if (a && CTX.cont.contains(a)) { abrirDetalleNodo({ codigo: a.dataset.activar }); return; }
-    const ag = e.target.closest("[data-agregar]");
-    if (ag && CTX.cont.contains(ag)) abrirDetalleNodo({ codigo: ag.dataset.agregar, padreNodo: ag.dataset.padre });
+    const tarjeta = e.target.closest("[data-ref],[data-nodo],[data-activar],[data-agregar]");
+    if (!tarjeta || !tarjeta.closest(".org-lienzo")) return;
+    const cont = tarjeta.closest(".org-vista").parentElement;
+    CONT_PANEL = cont;
+    for (const attr of ["data-ref", "data-nodo", "data-activar"]) {
+      if (tarjeta.hasAttribute(attr)) SELECCION = { cont, attr, valor: tarjeta.getAttribute(attr) };
+    }
+    if (tarjeta.hasAttribute("data-agregar")) SELECCION = null;
+    if (tarjeta.dataset.ref) { abrirDetalleRef(tarjeta.dataset.ref); return; }
+    if (!CTX || !CTX.cont.contains(tarjeta)) return;
+    if (tarjeta.dataset.nodo) abrirDetalleNodo({ nodoId: tarjeta.dataset.nodo });
+    else if (tarjeta.dataset.activar) abrirDetalleNodo({ codigo: tarjeta.dataset.activar });
+    else if (tarjeta.dataset.agregar) abrirDetalleNodo({ codigo: tarjeta.dataset.agregar, padreNodo: tarjeta.dataset.padre });
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modalAbierto()) { e.stopImmediatePropagation(); cerrarModal(); } }, true);
 
   return {
-    cargar, pintarReferencia, pintarIncidente, modalAbierto,
+    cargar, pintarReferencia, pintarIncidente, modalAbierto, cerrarPanel: cerrarModal,
     alCambiar(fn) { if (CTX) CTX.alCambiar = fn; },
   };
 })();

@@ -59,7 +59,9 @@
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
     if (v === "configuracion") cargarConfiguracion();
+    document.body.classList.toggle("vista-ancha", v === "organigrama");
     if (v === "organigrama") OrgSCI.pintarReferencia($("orgReferencia"));
+    else OrgSCI.cerrarPanel();
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
   $("btnSalir").addEventListener("click", async () => { try { await SCI.api("/api/auth/logout", { method: "POST" }); } catch {} SCI.salir(); });
@@ -71,7 +73,7 @@
   function abrirModal(id) { $(id).classList.remove("oculto"); document.body.style.overflow = "hidden"; }
   function cerrarModal(id) {
     $(id).classList.add("oculto");
-    if (id === "modalDetalle") { clearInterval(refrescoDetalle); DETALLE = null; }
+    if (id === "modalDetalle") { clearInterval(refrescoDetalle); DETALLE = null; OrgSCI.cerrarPanel(); }
     if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
   }
 
