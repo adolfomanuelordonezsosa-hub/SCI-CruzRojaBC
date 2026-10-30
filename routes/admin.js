@@ -10,6 +10,9 @@ const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/a
 const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, camposConfigurables } = require("../config/formularios");
 const { tokenAleatorio, prefijoDelegacion } = require("../utils/seguridad");
 const { generarWordIncidente } = require("../utils/wordSci");
+const mongoose = require("mongoose");
+const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
+const { padresPermitidos, limpiarPersonas } = require("./organigrama");
 
 const router = express.Router();
 router.use(requiereSesion);
@@ -72,8 +75,10 @@ function resumenIncidente(inc, req) {
   };
 }
 
-function nuevaAsignacion({ formulario, etiqueta, responsable }) {
+function nuevaAsignacion({ formulario, etiqueta, responsable, nodoOrganigrama }) {
   return {
+    _id: new mongoose.Types.ObjectId(),
+    nodoOrganigrama: String(nodoOrganigrama || ""),
     formulario,
     etiqueta: String(etiqueta || "").slice(0, 120),
     responsable: {
@@ -142,14 +147,46 @@ router.post("/incidentes", async (req, res, next) => {
     const ymd = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, "0")}${String(hoy.getDate()).padStart(2, "0")}`;
     const prefijo = `${prefijoDelegacion(delegacion)}-${ymd}-`;
 
+    // Organigrama que se armó en la pantalla de "Crear reporte".
+    // Llega con ids temporales; aquí se convierten en ids reales.
+    const mapa = mapaPosiciones(await obtenerOrganigrama());
+    const entrada = (Array.isArray(b.organigrama) ? b.organigrama : []).slice(0, 300);
+    const idPorTemp = {};
+    const nodos = [];
+    const unicosUsados = new Set();
+    for (const n of entrada) {
+      const pos = mapa[n.codigo];
+      if (!pos) continue;
+      if (!pos.permiteMultiples) { if (unicosUsados.has(pos.codigo)) continue; unicosUsados.add(pos.codigo); }
+      const _id = new mongoose.Types.ObjectId();
+      idPorTemp[String(n.id)] = String(_id);
+      nodos.push({ _id, codigo: pos.codigo, etiqueta: pos.permiteMultiples ? String(n.etiqueta || "").trim().slice(0, 80) : "", padreTemp: String(n.padreNodo || ""), personas: limpiarPersonas(n.personas) });
+    }
+    for (const n of nodos) {
+      const pos = mapa[n.codigo];
+      let padreNodo = "";
+      if (pos.permiteMultiples) {
+        const permitidos = padresPermitidos(mapa, n.codigo);
+        if (n.padreTemp.startsWith("pos:") && permitidos.includes(n.padreTemp.slice(4))) padreNodo = n.padreTemp;
+        else if (idPorTemp[n.padreTemp]) {
+          const padre = nodos.find((x) => String(x._id) === idPorTemp[n.padreTemp]);
+          if (padre && permitidos.includes(padre.codigo)) padreNodo = String(padre._id);
+        }
+        if (!padreNodo && mapa[pos.padre] && !mapa[pos.padre].permiteMultiples) padreNodo = "pos:" + pos.padre;
+      }
+      n.padreNodo = padreNodo;
+      delete n.padreTemp;
+    }
+
     const asignaciones = [];
     const pedidas = Array.isArray(b.asignaciones) && b.asignaciones.length
       ? b.asignaciones
       : FORMULARIOS.map((f) => ({ formulario: f.codigo }));
     for (const a of pedidas) {
       if (!obtenerFormulario(a.formulario)) continue;
-      asignaciones.push(nuevaAsignacion(a));
+      asignaciones.push(nuevaAsignacion({ ...a, nodoOrganigrama: idPorTemp[String(a.nodoTemp || "")] || "" }));
     }
+    for (const n of nodos) n.asignacionesLigadas = asignaciones.filter((a) => a.nodoOrganigrama === String(n._id)).map((a) => String(a._id));
 
     let inc = null;
     for (let intento = 0; intento < 5 && !inc; intento++) {
@@ -163,7 +200,8 @@ router.post("/incidentes", async (req, res, next) => {
           coordenadas: b.lat && b.lng ? { lat: Number(b.lat), lng: Number(b.lng) } : undefined,
           creadoPor: req.usuario._id, creadoPorNombre: req.usuario.nombre,
           asignaciones,
-          bitacora: [{ quien: req.usuario.nombre, accion: "Creó el reporte" }],
+          organigrama: nodos,
+          bitacora: [{ quien: req.usuario.nombre, accion: nodos.length ? `Creó el reporte con ${nodos.length} puesto(s) en el organigrama` : "Creó el reporte" }],
         });
       } catch (e) {
         if (e.code !== 11000) throw e;

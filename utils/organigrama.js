@@ -35,7 +35,7 @@ async function obtenerOrganigrama() {
         siempreActiva: bool(d.siempreActiva),
         permiteMultiples: bool(d.permiteMultiples),
         descripcion: d.descripcion || "",
-        funciones: jsonSeguro(d.funciones, []).filter((x) => x && x.texto),
+        funciones: jsonSeguro(d.funciones, []).filter((x) => x && x.texto && x.tipo !== "Limitación"), // las limitaciones no se muestran
         formularios: jsonSeguro(d.formularios, []).filter((x) => x && x.formulario),
       };
     });

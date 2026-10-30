@@ -33,7 +33,7 @@
     $("detNuevoForm").innerHTML = CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
     $("urlApi").textContent = location.origin + "/api/v1";
 
-    pintarSeccionesCrear();
+    try { await OrgSCI.cargar(); refrescarCrear(); } catch (e) { $("crearOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
     $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
@@ -59,7 +59,7 @@
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
     if (v === "configuracion") cargarConfiguracion();
-    document.body.classList.toggle("vista-ancha", v === "organigrama");
+    document.body.classList.toggle("vista-ancha", v === "organigrama" || v === "crear");
     if (v === "organigrama") OrgSCI.pintarReferencia($("orgReferencia"));
     else OrgSCI.cerrarPanel();
   }
@@ -77,48 +77,126 @@
     if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
   }
 
-  // ------------------------------------------------------------------ crear
-  function filaSeccion(f, marcada = true, extra = false) {
-    return `
-      <div class="sec-fila ${marcada ? "" : "apagada"}" data-codigo="${f.codigo}">
-        <input type="checkbox" class="secMarcar" ${marcada ? "checked" : ""} aria-label="Usar ${f.codigo}">
-        <div><span class="codigo">${f.codigo}</span> ${esc(f.titulo)}<br><small class="ayuda">${esc(f.responsableSugerido)}${f.multiple ? " · se pueden agregar varias" : ""}</small></div>
-        <input type="text" class="secEtiqueta" placeholder="${f.multiple ? "Etiqueta (ej. División A)" : "Etiqueta (opcional)"}">
-        <input type="text" class="secNombre" placeholder="Nombre del responsable">
-        <input type="tel" class="secTelefono" placeholder="Teléfono (WhatsApp)">
-        ${f.multiple && !extra ? `<button type="button" class="btn btn-borde btn-chico secOtra">+ otra</button>` : extra ? `<button type="button" class="btn btn-peligro btn-chico secQuitar">Quitar</button>` : "<span></span>"}
-      </div>`;
+  // ------------------------------------------------------------------ crear (organigrama + secciones)
+  // El organigrama se arma aquí mismo antes de crear el reporte. La lista de
+  // "Secciones del SCI y responsables" se llena sola con lo que se elija en
+  // el organigrama (y se puede corregir a mano).
+  let CREAR_NODOS = [];   // puestos elegidos (ids temporales "t1", "t2"...)
+  let CREAR_SEQ = 0;
+  let SEC_OVR = {};       // cambios hechos a mano en la lista, por fila
+  let SEC_EXTRA = [];     // filas agregadas con "+ otra"
+  let SEC_FILAS = [];
+  const posDe = (c) => OrgSCI.posicion(c) || { nombre: c, formularios: [], nivel: 9 };
+  const puestoDe = (n) => posDe(n.codigo).nombre + (n.etiqueta ? " — " + n.etiqueta : "");
+
+  const accionesCrear = {
+    async guardar(info, personas) {
+      const p = posDe(info.codigo);
+      let nodo = info.nodoId ? CREAR_NODOS.find((n) => n._id === info.nodoId) : null;
+      if (!nodo && !p.permiteMultiples) nodo = CREAR_NODOS.find((n) => n.codigo === info.codigo) || null;
+      if (!nodo) {
+        nodo = { _id: "t" + (++CREAR_SEQ), codigo: info.codigo, padreNodo: info.padreNodo || "", etiqueta: "", personas: [] };
+        CREAR_NODOS.push(nodo);
+      }
+      if (p.permiteMultiples && info.etiqueta) nodo.etiqueta = info.etiqueta;
+      nodo.personas = personas.map((x) => ({ nombre: x.nombre, telefono: x.telefono || "", rol: x.rol || "Titular" }));
+      // Un puesto único sin persona se quita del organigrama
+      if (!nodo.personas.length && !p.permiteMultiples) CREAR_NODOS = CREAR_NODOS.filter((n) => n !== nodo);
+      refrescarCrear();
+      return { nodoId: CREAR_NODOS.includes(nodo) ? nodo._id : null };
+    },
+    async quitar(id) {
+      const quitar = new Set([id]);
+      let cambio = true;
+      while (cambio) { cambio = false; for (const n of CREAR_NODOS) if (!quitar.has(n._id) && quitar.has(n.padreNodo)) { quitar.add(n._id); cambio = true; } }
+      CREAR_NODOS = CREAR_NODOS.filter((n) => !quitar.has(n._id));
+      refrescarCrear();
+    },
+  };
+  function refrescarCrear() {
+    OrgSCI.montar($("crearOrganigrama"), { modo: "crear", nodos: CREAR_NODOS, editable: true, acciones: accionesCrear });
+    pintarSeccionesCrear();
+  }
+
+  function filasSecciones() {
+    const filas = [];
+    const conPersona = CREAR_NODOS.filter((n) => OrgSCI.personaActual(n));
+    const llena = (n, f) => (posDe(n.codigo).formularios || []).some((x) => x.formulario === f && x.rol === "Llena");
+    for (const f of CONFIG.formularios) {
+      if (f.codigo === "SCI-214") {
+        // Cada persona del organigrama lleva su propia bitácora
+        for (const n of conPersona) filas.push({ key: "214|" + n._id, f, nodo: n, etiqueta: puestoDe(n) });
+        if (!conPersona.length) filas.push({ key: "214|base", f, nodo: null, etiqueta: "" });
+      } else if (f.multiple) {
+        const ns = CREAR_NODOS.filter((n) => llena(n, f.codigo));
+        for (const n of ns) filas.push({ key: f.codigo + "|" + n._id, f, nodo: n, etiqueta: n.etiqueta || posDe(n.codigo).nombre });
+        if (!ns.length) filas.push({ key: f.codigo + "|base", f, nodo: null, etiqueta: "" });
+      } else {
+        const n = conPersona.filter((x) => llena(x, f.codigo)).sort((a, b) => posDe(a.codigo).nivel - posDe(b.codigo).nivel)[0] || null;
+        filas.push({ key: f.codigo, f, nodo: n, etiqueta: "" });
+      }
+      for (const x of SEC_EXTRA.filter((x) => x.formulario === f.codigo)) filas.push({ key: x.key, f, nodo: null, etiqueta: "", extra: true });
+    }
+    return filas;
+  }
+  function valoresFila(r) {
+    const o = SEC_OVR[r.key] || {};
+    const persona = r.nodo ? OrgSCI.personaActual(r.nodo) : null;
+    return {
+      usar: o.usar !== undefined ? o.usar : true,
+      nombre: o.nombre !== undefined ? o.nombre : (persona?.nombre || ""),
+      telefono: o.telefono !== undefined ? o.telefono : (persona?.telefono || ""),
+    };
   }
   function pintarSeccionesCrear() {
-    $("seccionesCrear").innerHTML = CONFIG.formularios.map((f) => filaSeccion(f)).join("");
+    SEC_FILAS = filasSecciones();
+    const ultimaDe = {};
+    SEC_FILAS.forEach((r, i) => { ultimaDe[r.f.codigo] = i; });
+    $("seccionesCrear").innerHTML = SEC_FILAS.map((r, i) => {
+      const v = valoresFila(r);
+      return `<div class="sec-fila ${v.usar ? "" : "apagada"}" data-key="${esc(r.key)}">
+        <input type="checkbox" class="secMarcar" ${v.usar ? "checked" : ""} aria-label="Usar ${r.f.codigo}">
+        <div><span class="codigo">${r.f.codigo}</span> ${esc(r.f.titulo)}${r.etiqueta ? ` · <b>${esc(r.etiqueta)}</b>` : ""}<br>
+          <small class="ayuda">${r.nodo ? "Tomado del organigrama: " + esc(puestoDe(r.nodo)) : esc(r.f.responsableSugerido)}</small></div>
+        <input type="text" class="secNombre" placeholder="Nombre del responsable" value="${esc(v.nombre)}">
+        <input type="tel" class="secTelefono" placeholder="Teléfono (WhatsApp)" value="${esc(v.telefono)}">
+        ${r.extra ? `<button type="button" class="btn btn-peligro btn-chico secQuitar">Quitar</button>`
+          : r.f.multiple && ultimaDe[r.f.codigo] === i ? `<button type="button" class="btn btn-borde btn-chico secOtra" data-form="${r.f.codigo}">+ otra</button>` : "<span></span>"}
+      </div>`;
+    }).join("");
   }
+  const ovr = (key) => (SEC_OVR[key] = SEC_OVR[key] || {});
+  $("seccionesCrear").addEventListener("input", (e) => {
+    const fila = e.target.closest(".sec-fila");
+    if (!fila) return;
+    if (e.target.classList.contains("secNombre")) ovr(fila.dataset.key).nombre = e.target.value;
+    if (e.target.classList.contains("secTelefono")) ovr(fila.dataset.key).telefono = e.target.value;
+  });
   $("seccionesCrear").addEventListener("change", (e) => {
-    if (e.target.classList.contains("secMarcar")) e.target.closest(".sec-fila").classList.toggle("apagada", !e.target.checked);
+    if (!e.target.classList.contains("secMarcar")) return;
+    const fila = e.target.closest(".sec-fila");
+    ovr(fila.dataset.key).usar = e.target.checked;
+    fila.classList.toggle("apagada", !e.target.checked);
   });
   $("seccionesCrear").addEventListener("click", (e) => {
     const fila = e.target.closest(".sec-fila");
-    if (e.target.classList.contains("secOtra")) {
-      const f = CONFIG.formularios.find((x) => x.codigo === fila.dataset.codigo);
-      let ultima = fila;
-      while (ultima.nextElementSibling && ultima.nextElementSibling.dataset.codigo === f.codigo) ultima = ultima.nextElementSibling;
-      ultima.insertAdjacentHTML("afterend", filaSeccion(f, true, true));
-    }
-    if (e.target.classList.contains("secQuitar")) fila.remove();
+    if (e.target.classList.contains("secOtra")) { SEC_EXTRA.push({ key: "x" + (++CREAR_SEQ), formulario: e.target.dataset.form }); pintarSeccionesCrear(); }
+    if (e.target.classList.contains("secQuitar")) { SEC_EXTRA = SEC_EXTRA.filter((x) => x.key !== fila.dataset.key); pintarSeccionesCrear(); }
   });
   $("btnTodas").addEventListener("click", () => {
-    document.querySelectorAll(".sec-fila").forEach((f) => { f.querySelector(".secMarcar").checked = true; f.classList.remove("apagada"); });
+    for (const r of SEC_FILAS) ovr(r.key).usar = true;
+    pintarSeccionesCrear();
   });
 
   $("formCrear").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("errorCrear").textContent = "";
-    const asignaciones = [...document.querySelectorAll(".sec-fila")]
-      .filter((f) => f.querySelector(".secMarcar").checked)
-      .map((f) => ({
-        formulario: f.dataset.codigo,
-        etiqueta: f.querySelector(".secEtiqueta").value.trim(),
-        responsable: { nombre: f.querySelector(".secNombre").value.trim(), telefono: f.querySelector(".secTelefono").value.trim() },
-      }));
+    const asignaciones = SEC_FILAS.map((r) => ({ r, v: valoresFila(r) })).filter((x) => x.v.usar).map(({ r, v }) => ({
+      formulario: r.f.codigo,
+      etiqueta: r.etiqueta,
+      responsable: { nombre: v.nombre.trim(), telefono: v.telefono.trim(), posicion: r.nodo ? puestoDe(r.nodo) : "" },
+      nodoTemp: r.nodo ? r.nodo._id : "",
+    }));
     if (!asignaciones.length) { $("errorCrear").textContent = "Marca al menos una sección."; return; }
     const btn = $("btnCrear");
     btn.disabled = true; btn.textContent = "Creando…";
@@ -128,15 +206,18 @@
         body: {
           nombre: $("cNombre").value, tipo: $("cTipo").value, delegacion: $("cDelegacion").value,
           lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value, asignaciones,
+          organigrama: CREAR_NODOS.map((n) => ({ id: n._id, codigo: n.codigo, etiqueta: n.etiqueta, padreNodo: n.padreNodo, personas: n.personas })),
         },
       });
       $("formCrear").reset();
       if (YO.rol !== "admin") $("cDelegacion").value = YO.delegacion;
-      pintarSeccionesCrear();
+      CREAR_NODOS = []; SEC_OVR = {}; SEC_EXTRA = [];
+      OrgSCI.cerrarPanel($("crearOrganigrama"));
+      refrescarCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
       actualizarContadores();
       mostrarVista("activos");
-      abrirDetalle(r.id, "organigrama"); // al crear, primero se arma el organigrama
+      abrirDetalle(r.id, "secciones");
     } catch (ex) {
       $("errorCrear").textContent = ex.message;
     } finally {
@@ -198,6 +279,23 @@
 
   // ------------------------------------------------------------------ detalle
   let ORG_PINTADO = "";
+  // Cambios al organigrama de un reporte ya creado (se guardan en el servidor)
+  const accionesIncidente = {
+    async guardar(info, personas) {
+      const base = `/api/admin/incidentes/${DETALLE.id}/organigrama`;
+      const body = { personas, crearBitacora: true, ...(info.etiqueta ? { etiqueta: info.etiqueta } : {}) };
+      const r = info.nodoId
+        ? await SCI.api(`${base}/${info.nodoId}`, { method: "PUT", body })
+        : await SCI.api(base, { method: "POST", body: { ...body, codigo: info.codigo, padreNodo: info.padreNodo || "" } });
+      if (r.formularios && r.formularios.length) SCI.aviso(`Formularios a su nombre: ${r.formularios.join(", ")}`, 4000);
+      await refrescarDetalle(false);
+      return { nodoId: r.nodo && r.nodo._id };
+    },
+    async quitar(id) {
+      await SCI.api(`/api/admin/incidentes/${DETALLE.id}/organigrama/${id}`, { method: "DELETE" });
+      await refrescarDetalle(false);
+    },
+  };
   async function abrirDetalle(id, pestana = "secciones") {
     DETALLE = { id };
     ORG_PINTADO = "";
@@ -221,8 +319,7 @@
     if (firmaOrg !== ORG_PINTADO) {
       try {
         await OrgSCI.cargar();
-        OrgSCI.pintarIncidente($("detOrganigrama"), DETALLE, activo);
-        OrgSCI.alCambiar(() => refrescarDetalle(false));
+        OrgSCI.montar($("detOrganigrama"), { modo: "incidente", nodos: d.organigrama || [], editable: activo, acciones: accionesIncidente });
         ORG_PINTADO = firmaOrg;
       } catch (e) { $("detOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
     }

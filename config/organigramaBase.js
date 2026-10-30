@@ -47,22 +47,6 @@ module.exports = [
    {
     "tipo": "Autoridad",
     "texto": "Puede establecer objetivos, asignar tareas y solicitar recursos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Realiza todas las funciones de las secciones que no se hayan activado"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Si designa Subcomandante, este debe estar plenamente calificado para asumir el mando"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Toda transferencia de mando debe hacerse con informe (briefing) y quedar registrada"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -108,14 +92,6 @@ module.exports = [
    {
     "tipo": "Autoridad",
     "texto": "Puede detener o evitar de inmediato acciones inseguras"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -145,18 +121,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Preparar comunicados aprobados por el CI"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "No difunde información sin autorización del CI"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -186,14 +150,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Mantener la lista de instituciones participantes y sus contactos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -231,18 +187,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Organizar, asignar y supervisar los recursos tácticos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Solo existe si el CI la activa; si no, el CI hace estas funciones"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -292,18 +236,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Elaborar el plan de desmovilización"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Solo existe si el CI la activa; si no, el CI hace estas funciones"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -357,18 +289,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Proporcionar servicios médicos al personal que participa en el incidente"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Solo existe si el CI la activa; si no, el CI hace estas funciones"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -414,18 +334,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Preparar la documentación para reembolsos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Solo existe si el CI la activa; si no, el CI hace estas funciones"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -451,16 +359,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": false,
   "descripcion": "Lugar donde los recursos esperan su asignación táctica.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -484,14 +383,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Supervisar las divisiones y grupos a su cargo"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -521,14 +412,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Ejecutar las tácticas asignadas dentro de su área geográfica"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -558,14 +441,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Ejecutar una función específica en cualquier parte del incidente"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -591,12 +466,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": true,
   "descripcion": "Combinación de recursos de distinto tipo con un líder y comunicación común.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -616,12 +486,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": true,
   "descripcion": "Recursos del mismo tipo y clase con un líder y comunicación común.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -641,12 +506,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": true,
   "descripcion": "Un solo recurso (ej. una ambulancia con su tripulación).",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -678,14 +538,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Coordinar el traslado a hospitales"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -715,14 +567,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Registrar llegada, estado y asignación de cada recurso (SCI-211)"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -752,14 +596,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Recolectar y mostrar información de la situación (mapas, croquis)"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -785,14 +621,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Recibir, revisar y archivar todos los formularios del incidente"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -818,14 +646,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Preparar el plan de desmovilización y verificar el SCI-221"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -847,16 +667,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": true,
   "descripcion": "Expertos (médicos, estructurales, materiales peligrosos, meteorología, legales) que asesoran según se necesite.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -876,16 +687,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": false,
   "descripcion": "Agrupa comunicaciones, servicio médico al personal y alimentación.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -909,14 +711,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Elaborar el plan de comunicaciones (SCI-205) y asignar canales"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -946,18 +740,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Elaborar el plan médico (SCI-206) para la atención del personal"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Atiende al PERSONAL del incidente; las víctimas las atiende Operaciones (ACV)"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -991,14 +773,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Calcular y proveer alimentos y agua para el personal"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1020,16 +794,7 @@ module.exports = [
   "siempreActiva": false,
   "permiteMultiples": false,
   "descripcion": "Agrupa suministros, instalaciones y apoyo terrestre.",
-  "funciones": [
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
-   }
-  ],
+  "funciones": [],
   "formularios": [
    {
     "formulario": "SCI-214",
@@ -1053,14 +818,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Pedir, recibir y entregar insumos y equipo"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1086,14 +843,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Instalar y mantener PC, base y áreas del incidente"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1119,14 +868,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Dar transporte, combustible y mantenimiento a vehículos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1152,14 +893,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Registrar las horas trabajadas de personal y equipo"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1185,14 +918,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Gestionar compras, contratos y arrendamientos"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1218,14 +943,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Atender lesiones del personal y reclamos por daños"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [
@@ -1251,14 +968,6 @@ module.exports = [
    {
     "tipo": "Función",
     "texto": "Calcular y analizar los costos del incidente"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Unidad de mando: reporta a un solo supervisor y recibe órdenes solo de él"
-   },
-   {
-    "tipo": "Limitación",
-    "texto": "Alcance de control: supervisar entre 3 y 7 personas o recursos (lo ideal es 5)"
    }
   ],
   "formularios": [

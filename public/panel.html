@@ -42,7 +42,7 @@
     <!-- ===================================================== CREAR -->
     <section class="panel vista" id="vista-crear">
       <h2>Crear reporte de incidente</h2>
-      <p class="ayuda">Llena los datos generales, elige qué formularios SCI se usarán y quién es responsable de cada uno. Al guardar se genera un QR por sección para mandarlo a cada responsable.</p>
+      <p class="ayuda">Llena los datos generales, arma el organigrama y revisa las secciones. Al guardar se genera un QR por sección para mandarlo a cada responsable.</p>
       <form id="formCrear">
         <div class="rejilla">
           <label class="campo c4"><span>Nombre del incidente *</span><input type="text" id="cNombre" required maxlength="200" placeholder="Ej. Choque múltiple Blvd. 2000 km 12"></label>
@@ -55,9 +55,15 @@
           <label class="campo c6"><span>Descripción inicial</span><textarea id="cDescripcion" maxlength="3000" placeholder="Qué pasó, qué se sabe hasta ahora"></textarea></label>
         </div>
 
-        <div style="display:flex;align-items:center;gap:10px;margin:6px 0 10px;flex-wrap:wrap">
+        <div class="crear-bloque">
+          <h3>Organigrama del incidente</h3>
+          <p class="ayuda">Un toque en un puesto para elegir a su responsable. Doble toque para ver la descripción y funciones del puesto.</p>
+          <div id="crearOrganigrama"></div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;margin:18px 0 10px;flex-wrap:wrap">
           <h3 style="margin:0;font-size:1rem">Secciones del SCI y responsables</h3>
-          <span class="ayuda">Puedes dejar el responsable vacío y ponerlo después.</span>
+          <span class="ayuda">Se llenan solas con el organigrama; puedes corregirlas aquí.</span>
           <button type="button" class="btn btn-borde btn-chico" id="btnTodas" style="margin-left:auto">Marcar todas</button>
         </div>
         <div class="secciones-crear" id="seccionesCrear"></div>

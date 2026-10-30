@@ -19,21 +19,38 @@ router.get("/organigrama", async (req, res, next) => {
   try { res.json(await obtenerOrganigrama()); } catch (err) { next(err); }
 });
 
-// Personal (de SQL Server) para elegir responsables. Primero salen los
-// capacitados para ese puesto, luego los de la misma delegación.
+// Lista de personas para elegir responsables. Sin SQL Server, se arma con
+// las personas que ya se han usado en reportes anteriores (nombre y
+// teléfono); si algún día se carga el catálogo "personal", también entra.
+// Primero salen quienes ya ocuparon ese mismo puesto.
 router.get("/personal", async (req, res, next) => {
   try {
-    const filtro = { tipo: "personal" };
-    if (req.query.q) filtro.texto = new RegExp(escaparRegex(String(req.query.q).slice(0, 60)), "i");
-    const lista = await Catalogo.find(filtro).limit(400).lean();
+    const q = String(req.query.q || "").trim().slice(0, 60);
+    const re = q ? new RegExp(escaparRegex(q), "i") : null;
     const pos = String(req.query.posicion || "");
-    const del = String(req.query.delegacion || "");
-    const capacitado = (c) => !!pos && String(c.datos?.posiciones || "").split(",").map((s) => s.trim()).includes(pos);
-    lista.sort((a, b) => capacitado(b) - capacitado(a) || (b.delegacion === del) - (a.delegacion === del) || a.texto.localeCompare(b.texto));
-    res.json(lista.slice(0, 30).map((c) => ({
-      clave: c.clave, nombre: c.texto, delegacion: c.delegacion, telefono: c.datos?.telefono || "",
-      puesto: c.datos?.puesto || "", capacitado: capacitado(c),
-    })));
+    const porNombre = new Map();
+    const agregar = (nombre, telefono, extra = {}) => {
+      nombre = String(nombre || "").trim();
+      if (!nombre || (re && !re.test(nombre))) return;
+      const k = nombre.toLowerCase();
+      const actual = porNombre.get(k) || { nombre, telefono: "", puesto: "", capacitado: false, veces: 0 };
+      if (telefono && !actual.telefono) actual.telefono = telefono;
+      if (extra.capacitado) actual.capacitado = true;
+      if (extra.puesto && !actual.puesto) actual.puesto = extra.puesto;
+      actual.veces++;
+      porNombre.set(k, actual);
+    };
+    const catalogo = await Catalogo.find({ tipo: "personal", ...(re ? { texto: re } : {}) }).limit(300).lean();
+    for (const c of catalogo) {
+      agregar(c.texto, c.datos?.telefono, { puesto: c.datos?.puesto, capacitado: !!pos && String(c.datos?.posiciones || "").split(",").map((x) => x.trim()).includes(pos) });
+    }
+    const previos = await Incidente.find(filtroDelegacion(req.usuario), { organigrama: 1, "asignaciones.responsable": 1 }).sort({ inicio: -1 }).limit(150).lean();
+    for (const inc of previos) {
+      for (const n of inc.organigrama || []) for (const p of n.personas || []) agregar(p.nombre, p.telefono, { capacitado: !!pos && n.codigo === pos });
+      for (const a of inc.asignaciones || []) agregar(a.responsable?.nombre, a.responsable?.telefono);
+    }
+    const lista = [...porNombre.values()].sort((a, b) => b.capacitado - a.capacitado || b.veces - a.veces || a.nombre.localeCompare(b.nombre));
+    res.json(lista.slice(0, 40));
   } catch (err) { next(err); }
 });
 
@@ -203,4 +220,4 @@ router.delete("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-module.exports = { router, padresPermitidos, sincronizarFormularios, validarPadre };
+module.exports = { router, padresPermitidos, sincronizarFormularios, validarPadre, limpiarPersonas };
