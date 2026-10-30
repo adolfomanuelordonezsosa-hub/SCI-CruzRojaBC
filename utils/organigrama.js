@@ -3,6 +3,11 @@
 // integrado (config/organigramaBase.js), que es idéntico al script SQL.
 const Catalogo = require("../models/Catalogo");
 const BASE = require("../config/organigramaBase");
+const { AREAS_SCI, OBLIGATORIOS } = require("../config/areasSci");
+
+// Nombre oficial del responsable según su nivel (NOM-010), por si el
+// organigrama llega de SQL Server sin ese dato.
+const NIVEL_POR_TIPO = { "Mando": "Comandante", "Staff de Comando": "Oficial", "Sección": "Jefe de Sección", "Rama": "Coordinador", "División": "Supervisor", "Grupo": "Supervisor", "Táctico": "Supervisor", "Recurso": "Líder", "Unidad": "Líder", "Especialista": "Líder", "Área": "Encargado", "Instalación": "Encargado" };
 
 let cache = null;
 let cacheHasta = 0;
@@ -35,6 +40,7 @@ async function obtenerOrganigrama() {
         siempreActiva: bool(d.siempreActiva),
         permiteMultiples: bool(d.permiteMultiples),
         descripcion: d.descripcion || "",
+        nivelNom: d.nivelNom || NIVEL_POR_TIPO[d.tipo] || "",
         funciones: jsonSeguro(d.funciones, []).filter((x) => x && x.texto && x.tipo !== "Limitación"), // las limitaciones no se muestran
         formularios: jsonSeguro(d.formularios, []).filter((x) => x && x.formulario),
       };
@@ -48,7 +54,7 @@ async function obtenerOrganigrama() {
     posiciones = BASE;
   }
   posiciones = posiciones.slice().sort((a, b) => a.nivel - b.nivel || a.orden - b.orden);
-  cache = { fuente, actualizado, posiciones };
+  cache = { fuente, actualizado, posiciones, areas: AREAS_SCI, obligatorios: OBLIGATORIOS };
   cacheHasta = Date.now() + 60 * 1000;
   return cache;
 }
@@ -116,4 +122,29 @@ function arbolIncidente(org, nodos = []) {
   return salida;
 }
 
-module.exports = { obtenerOrganigrama, limpiarCache, mapaPosiciones, personaActual, arbolIncidente };
+// Qué persona del organigrama queda como responsable de cada formulario de
+// cada área (ver config/areasSci.js). Igual que en la pantalla de crear.
+function planFormularios(org, nodos = []) {
+  const mapa = mapaPosiciones(org);
+  const porCodigo = {};
+  for (const n of nodos) if (personaActual(n)) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
+  const activa = (seccion) => seccion === "Mando" || nodos.some((n) => personaActual(n) && mapa[n.codigo] && mapa[n.codigo].seccion === seccion);
+  const salida = [];
+  for (const a of AREAS_SCI) {
+    for (const f of a.formularios) {
+      let nodo = null;
+      for (const c of f.puestos) if (porCodigo[c]) { nodo = porCodigo[c][0]; break; }
+      const obligatorio = OBLIGATORIOS.includes(f.formulario);
+      if (!nodo && obligatorio && porCodigo.CI) nodo = porCodigo.CI[0];
+      // La bitácora del área: si no está el Jefe, la lleva quien sí esté en esa área
+      if (!nodo && f.formulario === "SCI-214") {
+        const delArea = nodos.filter((n) => personaActual(n) && mapa[n.codigo] && mapa[n.codigo].seccion === a.seccion).sort((x, y) => mapa[x.codigo].nivel - mapa[y.codigo].nivel);
+        nodo = delArea[0] || null;
+      }
+      salida.push({ area: a.titulo, seccion: a.seccion, formulario: f.formulario, nodo, obligatorio, activa: activa(a.seccion) });
+    }
+  }
+  return salida;
+}
+
+module.exports = { obtenerOrganigrama, limpiarCache, mapaPosiciones, personaActual, arbolIncidente, planFormularios };

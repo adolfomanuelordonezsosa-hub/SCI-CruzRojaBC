@@ -17,6 +17,7 @@ const asignacionSchema = new mongoose.Schema(
     },
     token: { type: String, required: true, index: true },
     nodoOrganigrama: { type: String, default: "" }, // nodo del organigrama al que está ligada
+    area: { type: String, default: "" },            // área/sección dueña del formulario (ej. "Sección de Planificación")
     datos: { type: mongoose.Schema.Types.Mixed, default: {} },
     estado: { type: String, enum: ["pendiente", "en_proceso", "terminado"], default: "pendiente" },
     avance: { type: Number, default: 0 },

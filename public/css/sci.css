@@ -384,3 +384,51 @@ body.vista-ancha .contenedor { max-width: 1600px; }
   .org-pop { position: fixed; left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto !important; z-index: 80; }
   .org-pop-form { border-radius: 16px 16px 0 0; border-width: 2px 0 0; }
 }
+
+/* ================================================================ organigrama compacto (NOM-010) */
+.org-niveles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .7rem; font-weight: 700; color: #5d6875; }
+.org-niveles span { background: #f1f4f8; border-radius: 99px; padding: 3px 9px; }
+.org-niveles i { width: 10px; height: 2px; background: #d5dbe3; display: inline-block; }
+.org-cima { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: center; margin-bottom: 14px; }
+.org-cima .org-mando-fila { margin: 0; }
+.org-cima .org-staff { margin: 0; max-width: 620px; flex: 1 1 420px; }
+.org-cima .org-area-forms { flex-basis: 100%; justify-content: center; margin-top: -6px; }
+.org-staff-fila { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.org-col { background: #fff; border: 1px solid #eef1f5; border-top: 4px solid var(--c); border-radius: 14px; padding: 10px; }
+.org-col > .org-card.grande { width: 100%; }
+.org-area-forms { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 6px; }
+.org-area-forms span { font-size: .68rem; font-weight: 800; letter-spacing: .02em; padding: 2px 7px; border-radius: 6px; background: var(--c-claro, #f1f4f8); color: var(--c, #5d6875); border: 1px solid var(--c-medio, #e4e8ee); }
+.org-cima .org-area-forms span { --c: #f0284a; --c-claro: #ffe8ec; --c-medio: #ffc2cd; }
+
+/* tarjeta grande y renglón compacto */
+.org-card { flex-direction: row; align-items: center; gap: 8px; }
+.org-card .org-txt { display: flex; flex-direction: column; min-width: 0; }
+.org-card .org-txt b { font-size: .82rem; }
+.org-card .org-persona { font-size: .76rem; }
+.org-card .org-sigla { flex-shrink: 0; min-width: 38px; text-align: center; padding: 3px 5px; border-radius: 7px; background: #fff; border: 1.5px solid var(--c-medio); font-size: .64rem; }
+.org-card.grande { padding: 10px 12px; }
+.org-card.grande .org-txt b { font-size: .9rem; }
+.org-card.mando.grande { justify-content: center; min-width: 280px; }
+.org-card.mando .org-txt { align-items: flex-start; text-align: left; }
+.org-card.fila { padding: 6px 9px; border-radius: 10px; border-width: 1.5px; }
+.org-card.fila .org-sigla { min-width: 34px; }
+.org-card.staff { padding: 7px 9px; }
+.org-card.asignado .org-sigla { background: var(--c); color: #fff; border-color: var(--c); }
+.org-card.mando.asignado .org-sigla, .org-card.seccion.asignado .org-sigla { background: #fff; color: var(--c); }
+.org-card.grande.asignado:not(.mando) { background: var(--c); }
+.org-card.grande.asignado:not(.mando) b, .org-card.grande.asignado:not(.mando) .org-persona { color: #fff; }
+.org-card.grande.asignado:not(.mando) .org-sigla { background: #fff; color: var(--c); }
+.org-card.ref .org-persona { font-style: normal; color: #6b7685; font-size: .72rem; }
+
+.org-lista, .org-lista ul { list-style: none; margin: 0; padding: 0; }
+.org-lista li { margin-top: 5px; position: relative; }
+.org-lista ul { margin-left: 10px; padding-left: 10px; border-left: 2px solid var(--c-medio); }
+.org-lista .org-agregar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.org-fuente { font-size: .74rem; color: var(--suave); margin: 12px 0 0; }
+
+/* lista de secciones por área en Crear reporte */
+.sec-area { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--c-claro, #f1f4f8); border-left: 5px solid var(--c, #c8102e); margin-top: 6px; }
+.sec-area b { font-size: .92rem; }
+.sec-area span { font-size: .78rem; color: var(--suave); }
+.sec-oblig { font-size: .68rem; font-weight: 800; color: #b3002d; background: #ffe8ec; border-radius: 6px; padding: 1px 6px; vertical-align: 2px; }
+@media (max-width: 640px) { .org-staff-fila { grid-template-columns: 1fr; } .org-card.mando.grande { min-width: 0; width: 100%; } }

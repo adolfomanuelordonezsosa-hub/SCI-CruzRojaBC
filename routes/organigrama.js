@@ -5,7 +5,7 @@ const Incidente = require("../models/Incidente");
 const Catalogo = require("../models/Catalogo");
 const { requiereSesion, filtroDelegacion } = require("../middleware/auth");
 const { obtenerFormulario } = require("../config/formularios");
-const { obtenerOrganigrama, mapaPosiciones, personaActual } = require("../utils/organigrama");
+const { obtenerOrganigrama, mapaPosiciones, personaActual, planFormularios } = require("../utils/organigrama");
 const { tokenAleatorio } = require("../utils/seguridad");
 
 const router = express.Router();
@@ -102,46 +102,44 @@ function limpiarPersonas(lista) {
 }
 
 // ---------------------------------------------------------------- formularios automáticos
-// Al poner a alguien en un puesto, los formularios que le tocan a ese
-// puesto quedan con esa persona como responsable (y con su propio QR).
-function sincronizarFormularios(inc, nodo, pos, opciones, req) {
-  const persona = personaActual(nodo);
-  if (!persona) return [];
-  const puesto = pos.nombre + (nodo.etiqueta ? ` — ${nodo.etiqueta}` : "");
-  const nid = String(nodo._id);
-  const hechos = [];
-  const ponerResponsable = (a) => {
-    a.responsable = { nombre: persona.nombre, telefono: persona.telefono || "", correo: a.responsable?.correo || "", posicion: puesto };
-    a.nodoOrganigrama = nid;
-  };
-  for (const f of pos.formularios || []) {
-    if (f.rol !== "Llena") continue;
-    const def = obtenerFormulario(f.formulario);
+// Cada área lleva sus formularios UNA vez (config/areasSci.js). Al cambiar
+// el organigrama, el responsable de cada formulario se actualiza solo,
+// salvo que la administración lo haya cambiado a mano.
+function aplicarPlan(inc, org, req) {
+  const plan = planFormularios(org, inc.organigrama || []);
+  const cambios = [];
+  for (const it of plan) {
+    const def = obtenerFormulario(it.formulario);
     if (!def) continue;
-    let a = inc.asignaciones.find((x) => x.nodoOrganigrama === nid && x.formulario === f.formulario);
-    if (a) { ponerResponsable(a); hechos.push(a); continue; }
-    if (f.formulario === "SCI-214" && !opciones.crearBitacora) continue;
-    // ¿Hay una sección de ese formulario sin responsable y sin llenar? se reutiliza
-    const libre = inc.asignaciones.find((x) => x.formulario === f.formulario && !x.nodoOrganigrama && !x.responsable?.nombre && !(x.avance > 0) && x.estado === "pendiente");
-    if (libre) {
-      ponerResponsable(libre);
-      if (def.multiple && !libre.etiqueta) libre.etiqueta = f.formulario === "SCI-214" ? puesto : (nodo.etiqueta || pos.nombre);
-      hechos.push(libre);
+    let a = inc.asignaciones.find((x) => x.formulario === it.formulario && x.area === it.area);
+    if (!a && !def.multiple) a = inc.asignaciones.find((x) => x.formulario === it.formulario && !x.area);
+    if (!a && def.multiple) a = inc.asignaciones.find((x) => x.formulario === it.formulario && !x.area && !x.responsable?.nombre && x.estado === "pendiente" && !(x.avance > 0));
+    if (a && !a.area) a.area = it.area;
+    if (!it.nodo) {
+      // Ya no hay nadie en el organigrama para ese formulario: se desliga (el nombre se queda)
+      if (a && a.nodoOrganigrama) a.nodoOrganigrama = "";
       continue;
     }
-    if (!def.multiple && inc.asignaciones.some((x) => x.formulario === f.formulario)) continue; // ya tiene responsable: no se pisa
-    inc.asignaciones.push({
-      formulario: f.formulario,
-      etiqueta: def.multiple ? (f.formulario === "SCI-214" ? puesto : (nodo.etiqueta || pos.nombre)) : "",
-      responsable: {}, token: tokenAleatorio(18),
-    });
-    a = inc.asignaciones[inc.asignaciones.length - 1];
-    ponerResponsable(a);
-    hechos.push(a);
+    const persona = personaActual(it.nodo);
+    const pos = mapaPosiciones(org)[it.nodo.codigo] || { nombre: it.nodo.codigo };
+    const puesto = pos.nombre + (it.nodo.etiqueta ? ` — ${it.nodo.etiqueta}` : "");
+    const nid = String(it.nodo._id);
+    if (!a) {
+      if (!it.activa && !it.obligatorio) continue;
+      inc.asignaciones.push({ formulario: it.formulario, area: it.area, etiqueta: def.multiple ? it.area : "", responsable: {}, token: tokenAleatorio(18) });
+      a = inc.asignaciones[inc.asignaciones.length - 1];
+    } else if (!a.nodoOrganigrama && a.responsable?.nombre) {
+      continue; // lo pusieron a mano: no se toca
+    }
+    if (a.responsable?.nombre !== persona.nombre || a.nodoOrganigrama !== nid) {
+      a.responsable = { nombre: persona.nombre, telefono: persona.telefono || "", correo: a.responsable?.correo || "", posicion: puesto };
+      a.nodoOrganigrama = nid;
+      if (def.multiple && !a.etiqueta) a.etiqueta = it.area;
+      cambios.push(it.formulario + (def.multiple ? ` (${it.area})` : ""));
+    }
   }
-  nodo.asignacionesLigadas = [...new Set([...(nodo.asignacionesLigadas || []), ...hechos.map((x) => String(x._id))])];
-  if (hechos.length) inc.bitacora.push({ quien: req.usuario.nombre, accion: `${persona.nombre} quedó como responsable de ${hechos.map((x) => x.formulario).join(", ")} (${puesto})` });
-  return hechos.map((x) => x.formulario);
+  if (cambios.length) inc.bitacora.push({ quien: req.usuario.nombre, accion: `Responsables actualizados desde el organigrama: ${cambios.join(", ")}` });
+  return cambios;
 }
 
 async function cargar(req, res) {
@@ -171,7 +169,7 @@ router.post("/incidentes/:id/organigrama", async (req, res, next) => {
     });
     const nodo = inc.organigrama[inc.organigrama.length - 1];
     inc.bitacora.push({ quien: req.usuario.nombre, accion: `Activó en el organigrama: ${pos.nombre}${nodo.etiqueta ? " — " + nodo.etiqueta : ""}` });
-    const formularios = sincronizarFormularios(inc, nodo, pos, { crearBitacora: req.body.crearBitacora !== false }, req);
+    const formularios = aplicarPlan(inc, org, req);
     await inc.save();
     res.status(201).json({ nodo, formularios });
   } catch (err) { next(err); }
@@ -190,7 +188,7 @@ router.put("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
     if (req.body.personas !== undefined) nodo.personas = limpiarPersonas(req.body.personas);
     if (req.body.notas !== undefined) nodo.notas = txt(req.body.notas, 1000);
     inc.bitacora.push({ quien: req.usuario.nombre, accion: `Actualizó en el organigrama: ${pos.nombre}${nodo.etiqueta ? " — " + nodo.etiqueta : ""}` });
-    const formularios = sincronizarFormularios(inc, nodo, pos, { crearBitacora: req.body.crearBitacora !== false }, req);
+    const formularios = aplicarPlan(inc, org, req);
     await inc.save();
     res.json({ nodo, formularios });
   } catch (err) { next(err); }
@@ -209,15 +207,16 @@ router.delete("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
       cambio = false;
       for (const n of inc.organigrama) if (!quitar.has(String(n._id)) && quitar.has(n.padreNodo)) { quitar.add(String(n._id)); cambio = true; }
     }
-    // Los formularios NO se borran (pueden tener información); solo se desligan
-    for (const a of inc.asignaciones) if (quitar.has(a.nodoOrganigrama)) a.nodoOrganigrama = "";
+    // Los formularios NO se borran (pueden tener información); se vuelven a
+    // asignar según quién quede en el organigrama
     const org = await obtenerOrganigrama();
     const pos = mapaPosiciones(org)[nodo.codigo];
     inc.organigrama = inc.organigrama.filter((n) => !quitar.has(String(n._id)));
     inc.bitacora.push({ quien: req.usuario.nombre, accion: `Quitó del organigrama: ${pos ? pos.nombre : nodo.codigo}${nodo.etiqueta ? " — " + nodo.etiqueta : ""}${quitar.size > 1 ? ` y ${quitar.size - 1} puesto(s) que dependían de él` : ""}` });
+    aplicarPlan(inc, org, req);
     await inc.save();
     res.json({ ok: true, quitados: quitar.size });
   } catch (err) { next(err); }
 });
 
-module.exports = { router, padresPermitidos, sincronizarFormularios, validarPadre, limpiarPersonas };
+module.exports = { router, padresPermitidos, aplicarPlan, validarPadre, limpiarPersonas };

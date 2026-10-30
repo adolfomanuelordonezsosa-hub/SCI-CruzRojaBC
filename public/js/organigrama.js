@@ -26,7 +26,7 @@ const OrgSCI = (() => {
   const hijosDe = (codigo) => ORG.posiciones.filter((p) => p.padre === codigo).sort((a, b) => a.orden - b.orden);
   const raiz = () => ORG.posiciones.find((p) => !p.padre) || ORG.posiciones[0];
   const esStaff = (p) => /staff/i.test(p.tipo || "");
-  const nombreCorto = (n) => n.replace(/^(Líder|Supervisor|Coordinador|Encargado|Jefe) (de la |del |de )?/i, "");
+  const nombreCorto = (n) => { const c = n.replace(/^(Líder|Supervisor|Coordinador|Encargado|Jefe) (de la |del |de )?/i, ""); return c.charAt(0).toUpperCase() + c.slice(1); };
 
   function padresPermitidos(codigo) {
     const t = MAPA[codigo];
@@ -68,43 +68,56 @@ const OrgSCI = (() => {
   }
 
   // ------------------------------------------------------------------ tarjetas
-  function tarjetaRef(p) {
-    return `<button type="button" class="org-card ${clase(p)} ref ${p.tipo === "Sección" ? "seccion" : ""} ${!p.padre ? "mando" : ""}" data-key="p:${esc(p.codigo)}" data-codigo="${esc(p.codigo)}">
-      <span class="org-sigla">${esc(p.sigla || p.codigo)}</span>
-      <b>${esc(p.nombre)}</b>
-    </button>`;
-  }
-  function tarjeta(t, nodo) {
+  // variante: "grande" (Comandante y Jefes de Sección), "staff" u "fila" (renglón compacto)
+  function tarjeta(t, nodo, vista, variante = "fila") {
+    const ref = vista.modo === "referencia";
     const persona = nodo ? personaActual(nodo) : null;
     const key = nodo ? `n:${nodo._id}` : `p:${t.codigo}`;
-    return `<button type="button" class="org-card ${clase(t)} ${persona ? "asignado" : "vacio"} ${t.tipo === "Sección" ? "seccion" : ""} ${!t.padre ? "mando" : ""}" data-key="${esc(key)}" data-codigo="${esc(t.codigo)}" ${nodo ? `data-nodo="${esc(nodo._id)}"` : ""}>
+    const nombre = variante === "grande" || variante === "staff" ? t.nombre : nombreCorto(t.nombre);
+    const quien = ref ? esc(t.nivelNom || "") : persona ? esc(persona.nombre) : "Sin asignar";
+    return `<button type="button" class="org-card ${variante} ${clase(t)} ${ref ? "ref" : persona ? "asignado" : "vacio"} ${!t.padre ? "mando" : ""}" data-key="${esc(key)}" data-codigo="${esc(t.codigo)}" ${nodo ? `data-nodo="${esc(nodo._id)}"` : ""} title="${esc(t.nombre)}">
       <span class="org-sigla">${esc(t.sigla || t.codigo)}</span>
-      <b>${esc(t.nombre)}${nodo && nodo.etiqueta ? ` — ${esc(nodo.etiqueta)}` : ""}</b>
-      <span class="org-persona">${persona ? esc(persona.nombre) : "Sin asignar"}</span>
+      <span class="org-txt"><b>${esc(nombre)}${nodo && nodo.etiqueta ? ` — ${esc(nodo.etiqueta)}` : ""}</b><span class="org-persona">${quien}</span></span>
     </button>`;
   }
 
   // ------------------------------------------------------------------ dibujo
-  function ramaRef(p) {
-    const hijos = hijosDe(p.codigo);
-    return `<li>${tarjetaRef(p)}${hijos.length ? `<ul>${hijos.map(ramaRef).join("")}</ul>` : ""}</li>`;
-  }
-  function ramaVista(t, nodo, vista) {
+  // Renglones debajo de un puesto (hijos únicos, varios agregados y botones +)
+  function hijosHTML(t, nodo, vista) {
     const rel = vista.rel;
     const partes = [];
-    if (!t.permiteMultiples) {
-      for (const h of hijosDe(t.codigo).filter((x) => !x.permiteMultiples && !esStaff(x))) partes.push(ramaVista(h, rel.unico[h.codigo] || null, vista));
+    if (vista.modo === "referencia") {
+      // Consulta: toda la estructura de la norma, incluidos los puestos que pueden ser varios
+      for (const h of hijosDe(t.codigo).filter((x) => !esStaff(x))) partes.push(`<li>${tarjeta(h, null, vista)}${subHTML(h, null, vista)}</li>`);
+      return partes;
     }
-    const set = new Set();
-    if (nodo) for (const h of rel.hijos[String(nodo._id)] || []) if (MAPA[h.codigo]?.permiteMultiples) set.add(h);
-    if (!t.permiteMultiples) for (const h of vista.nodos) if (h.padreNodo === "pos:" + t.codigo && MAPA[h.codigo]) set.add(h);
-    const misHijos = [...set].sort((a, b) => (MAPA[a.codigo].nivel - MAPA[b.codigo].nivel) || (MAPA[a.codigo].orden - MAPA[b.codigo].orden) || String(a.etiqueta).localeCompare(String(b.etiqueta)));
-    for (const h of misHijos) partes.push(ramaVista(MAPA[h.codigo], h, vista));
-    const agregables = multiplesQueCuelganDe(t.codigo);
-    const botones = vista.editable && agregables.length && (nodo || !t.permiteMultiples)
-      ? `<li class="org-agregar">${agregables.map((a) => `<button type="button" class="org-mas ${clase(a)}" data-agregar="${esc(a.codigo)}" data-padre="${nodo ? esc(nodo._id) : "pos:" + esc(t.codigo)}">+ ${esc(nombreCorto(a.nombre))}</button>`).join("")}</li>`
-      : "";
-    return `<li>${tarjeta(t, nodo)}${partes.length || botones ? `<ul>${partes.join("")}${botones}</ul>` : ""}</li>`;
+    if (!t.permiteMultiples) {
+      for (const h of hijosDe(t.codigo).filter((x) => !esStaff(x) && !x.permiteMultiples)) {
+        partes.push(`<li>${tarjeta(h, rel.unico[h.codigo] || null, vista)}${subHTML(h, rel.unico[h.codigo] || null, vista)}</li>`);
+      }
+    }
+    {
+      const set = new Set();
+      if (nodo) for (const h of rel.hijos[String(nodo._id)] || []) if (MAPA[h.codigo]?.permiteMultiples) set.add(h);
+      if (!t.permiteMultiples) for (const h of vista.nodos) if (h.padreNodo === "pos:" + t.codigo && MAPA[h.codigo]) set.add(h);
+      const varios = [...set].sort((a, b) => (MAPA[a.codigo].nivel - MAPA[b.codigo].nivel) || (MAPA[a.codigo].orden - MAPA[b.codigo].orden) || String(a.etiqueta).localeCompare(String(b.etiqueta)));
+      for (const h of varios) partes.push(`<li>${tarjeta(MAPA[h.codigo], h, vista)}${subHTML(MAPA[h.codigo], h, vista)}</li>`);
+      const agregables = multiplesQueCuelganDe(t.codigo);
+      if (vista.editable && agregables.length && (nodo || !t.permiteMultiples)) {
+        partes.push(`<li class="org-agregar">${agregables.map((a) => `<button type="button" class="org-mas ${clase(a)}" data-agregar="${esc(a.codigo)}" data-padre="${nodo ? esc(nodo._id) : "pos:" + esc(t.codigo)}">+ ${esc(nombreCorto(a.nombre).replace(/ \(.*\)$/, ""))}</button>`).join("")}</li>`);
+      }
+    }
+    return partes;
+  }
+  function subHTML(t, nodo, vista) {
+    const partes = hijosHTML(t, nodo, vista);
+    return partes.length ? `<ul>${partes.join("")}</ul>` : "";
+  }
+
+  function formulariosArea(seccion) {
+    const a = (ORG.areas || []).find((x) => x.seccion === seccion);
+    if (!a) return "";
+    return `<div class="org-area-forms" title="Formularios de esta área">${a.formularios.map((f) => `<span>${esc(f.formulario)}</span>`).join("")}</div>`;
   }
 
   function lienzo(cont) {
@@ -124,27 +137,32 @@ const OrgSCI = (() => {
   function pintar(cont) {
     const vista = VISTAS.get(cont);
     const v = lienzo(cont);
+    vista.rel = relaciones(vista.nodos);
+    const rel = vista.rel;
     const r = raiz();
     const hijos = hijosDe(r.codigo);
-    let html;
-    if (vista.modo === "referencia") {
-      html = `<div class="org">
-        <div class="org-mando-fila">${tarjetaRef(r)}</div>
-        ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando</div><div class="org-staff-fila">${hijos.filter(esStaff).map(tarjetaRef).join("")}</div></div>` : ""}
-        <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => `<div class="org-col"><ul class="org-arbol">${ramaRef(s)}</ul></div>`).join("")}</div>
+    const nodoDe = (c) => (vista.modo === "referencia" ? null : rel.unico[c] || null);
+    const asignados = vista.nodos.filter((n) => personaActual(n)).length;
+    const html = `
+      <div class="org-resumen">
+        <div class="org-niveles"><span>Comandante</span><i></i><span>Oficiales</span><i></i><span>Jefes de Sección</span><i></i><span>Coordinadores</span><i></i><span>Supervisores</span><i></i><span>Líderes y Encargados</span></div>
+        <span class="org-ayuda">${vista.modo === "referencia" ? "Toca un puesto para ver sus funciones (NOM-010-SSPC-2019)" : `<b>${asignados}</b> con responsable · ${vista.editable ? "Un toque: elegir responsable · Doble toque: ver detalle" : "Toca un puesto para ver su detalle"}`}</span>
+      </div>
+      <div class="org">
+        <div class="org-cima">
+          <div class="org-mando-fila">${tarjeta(r, nodoDe(r.codigo), vista, "grande")}</div>
+          ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando</div><div class="org-staff-fila">${hijos.filter(esStaff).map((s) => tarjeta(s, nodoDe(s.codigo), vista, "staff")).join("")}</div></div>` : ""}
+          ${formulariosArea(r.seccion)}
+        </div>
+        <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => {
+          const n = nodoDe(s.codigo);
+          return `<div class="org-col ${clase(s)}">
+            ${tarjeta(s, n, vista, "grande")}
+            ${formulariosArea(s.seccion)}
+            <ul class="org-lista">${hijosHTML(s, n, vista).join("")}</ul>
+          </div>`;
+        }).join("")}</div>
       </div>`;
-    } else {
-      vista.rel = relaciones(vista.nodos);
-      const rel = vista.rel;
-      const asignados = vista.nodos.filter((n) => personaActual(n)).length;
-      html = `<div class="org-resumen"><span><b>${asignados}</b> puesto(s) con responsable</span>
-          <span class="org-ayuda">${vista.editable ? "Un toque: elegir responsable · Doble toque: ver detalle del puesto" : "Toca un puesto para ver su detalle"}</span></div>
-        <div class="org">
-          <div class="org-mando-fila">${tarjeta(r, rel.unico[r.codigo] || null)}</div>
-          ${hijos.some(esStaff) ? `<div class="org-staff"><div class="org-grupo-titulo">Staff de Comando</div><div class="org-staff-fila">${hijos.filter(esStaff).map((s) => tarjeta(s, rel.unico[s.codigo] || null)).join("")}</div></div>` : ""}
-          <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => `<div class="org-col"><ul class="org-arbol">${ramaVista(s, rel.unico[s.codigo] || null, vista)}</ul></div>`).join("")}</div>
-        </div>`;
-    }
     v.querySelector(".org-lienzo").innerHTML = html;
     marcarSeleccion(cont);
   }
@@ -180,6 +198,28 @@ const OrgSCI = (() => {
     return { nodo, p, padreNodo: nodo ? nodo.padreNodo : padreNodo, nuevoMultiple: !nodo && p && p.permiteMultiples };
   }
   const tituloDe = (p, nodo) => p.nombre + (nodo && nodo.etiqueta ? ` — ${nodo.etiqueta}` : "");
+
+  // Qué persona del organigrama queda como responsable de cada formulario de
+  // cada área (misma regla que el servidor: config/areasSci.js)
+  function planFormularios(nodos) {
+    const porCodigo = {};
+    for (const n of nodos) if (personaActual(n)) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
+    const activa = (sec) => sec === "Mando" || nodos.some((n) => personaActual(n) && MAPA[n.codigo] && MAPA[n.codigo].seccion === sec);
+    const salida = [];
+    for (const a of ORG.areas || []) for (const f of a.formularios) {
+      let nodo = null;
+      for (const c of f.puestos) if (porCodigo[c]) { nodo = porCodigo[c][0]; break; }
+      const obligatorio = (ORG.obligatorios || []).includes(f.formulario);
+      if (!nodo && obligatorio && porCodigo.CI) nodo = porCodigo.CI[0];
+      // La bitácora del área: si no está el Jefe, la lleva quien sí esté en esa área
+      if (!nodo && f.formulario === "SCI-214") {
+        const delArea = nodos.filter((n) => personaActual(n) && MAPA[n.codigo] && MAPA[n.codigo].seccion === a.seccion).sort((x, y) => MAPA[x.codigo].nivel - MAPA[y.codigo].nivel);
+        nodo = delArea[0] || null;
+      }
+      salida.push({ area: a.titulo, seccion: a.seccion, formulario: f.formulario, nodo, obligatorio, activa: activa(a.seccion) });
+    }
+    return salida;
+  }
 
   // Sugerencias de personas (de reportes anteriores o del catálogo)
   async function sugerencias(datalist, p, q = "") {
@@ -285,9 +325,10 @@ const OrgSCI = (() => {
       <div class="org-fun ${k === "Función" ? "org-fun-f" : "org-fun-a"}"><h4>${titulos[k]}</h4><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
   }
   function listaFormularios(p) {
-    const lista = (p.formularios || []).filter((f) => f.formulario !== "SCI-214");
+    const lista = p.formularios || [];
     if (!lista.length) return "";
-    return `<div class="org-forms"><h4>Formularios SCI de este puesto</h4>${lista.map((f) => `<span class="etiqueta ${f.rol === "Llena" ? "e-terminado" : f.rol === "Aprueba" ? "e-en_proceso" : "e-pendiente"}">${esc(f.formulario)} · ${esc(f.rol)}</span>`).join(" ")}</div>`;
+    const color = { Llena: "e-terminado", Aprueba: "e-en_proceso", Revisa: "e-en_proceso", Supervisa: "e-en_proceso" };
+    return `<div class="org-forms"><h4>Formularios SCI</h4>${lista.map((f) => `<span class="etiqueta ${color[f.rol] || "e-pendiente"}">${esc(f.formulario)} · ${esc(f.rol)}</span>`).join(" ")}</div>`;
   }
   const local = (d) => { if (!d) return ""; const x = new Date(d); const z = (n) => String(n).padStart(2, "0"); return `${x.getFullYear()}-${z(x.getMonth() + 1)}-${z(x.getDate())}T${z(x.getHours())}:${z(x.getMinutes())}`; };
   function filaPersona(pp, conTurnos, idDl) {
@@ -347,7 +388,7 @@ const OrgSCI = (() => {
 
     panel.innerHTML = `
       <div class="org-panel-cab ${clase(p)}">
-        <div><span class="org-sigla">${esc(p.sigla || p.codigo)} · ${esc(p.seccion)}</span><h3>${esc(nuevoMultiple ? "Agregar " + nombreCorto(p.nombre) : tituloDe(p, nodo))}</h3></div>
+        <div><span class="org-sigla">${esc(p.sigla || p.codigo)}${p.nivelNom ? " · " + esc(p.nivelNom) : ""} · ${esc(p.seccion)}</span><h3>${esc(nuevoMultiple ? "Agregar " + nombreCorto(p.nombre) : tituloDe(p, nodo))}</h3></div>
         <button type="button" class="org-panel-cerrar" aria-label="Cerrar">×</button>
       </div>
       <div class="org-panel-cuerpo">
@@ -356,6 +397,7 @@ const OrgSCI = (() => {
         ${form}
         ${listaFunciones(p)}
         ${listaFormularios(p)}
+        ${p.fuente ? `<p class="org-fuente">Fuente: ${esc(p.fuente)}</p>` : ""}
       </div>`;
     panel.classList.remove("oculto");
     v.classList.add("con-panel");
@@ -447,5 +489,5 @@ const OrgSCI = (() => {
     }
   }, true);
 
-  return { cargar, posicion, montar, pintarReferencia, cerrarPanel, personaActual, nombreCorto };
+  return { cargar, posicion, montar, pintarReferencia, cerrarPanel, personaActual, nombreCorto, planFormularios, areas: () => (ORG ? ORG.areas || [] : []) };
 })();

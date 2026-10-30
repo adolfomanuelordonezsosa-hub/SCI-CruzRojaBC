@@ -118,24 +118,18 @@
     pintarSeccionesCrear();
   }
 
+  // Formularios por área (NOM-010): cada sección lleva sus formularios una
+  // sola vez; el responsable sale del organigrama.
+  const CLASE_AREA = { "Mando": "c-mando", "Operaciones": "c-ops", "Planificación": "c-plan", "Logística": "c-log", "Administración y Finanzas": "c-fin" };
   function filasSecciones() {
     const filas = [];
-    const conPersona = CREAR_NODOS.filter((n) => OrgSCI.personaActual(n));
-    const llena = (n, f) => (posDe(n.codigo).formularios || []).some((x) => x.formulario === f && x.rol === "Llena");
-    for (const f of CONFIG.formularios) {
-      if (f.codigo === "SCI-214") {
-        // Cada persona del organigrama lleva su propia bitácora
-        for (const n of conPersona) filas.push({ key: "214|" + n._id, f, nodo: n, etiqueta: puestoDe(n) });
-        if (!conPersona.length) filas.push({ key: "214|base", f, nodo: null, etiqueta: "" });
-      } else if (f.multiple) {
-        const ns = CREAR_NODOS.filter((n) => llena(n, f.codigo));
-        for (const n of ns) filas.push({ key: f.codigo + "|" + n._id, f, nodo: n, etiqueta: n.etiqueta || posDe(n.codigo).nombre });
-        if (!ns.length) filas.push({ key: f.codigo + "|base", f, nodo: null, etiqueta: "" });
-      } else {
-        const n = conPersona.filter((x) => llena(x, f.codigo)).sort((a, b) => posDe(a.codigo).nivel - posDe(b.codigo).nivel)[0] || null;
-        filas.push({ key: f.codigo, f, nodo: n, etiqueta: "" });
+    for (const it of OrgSCI.planFormularios(CREAR_NODOS)) {
+      const f = CONFIG.formularios.find((x) => x.codigo === it.formulario);
+      if (!f) continue;
+      filas.push({ key: it.formulario + "|" + it.area, f, nodo: it.nodo, area: it.area, seccion: it.seccion, activa: it.activa, obligatorio: it.obligatorio, etiqueta: f.multiple ? it.area : "" });
+      for (const x of SEC_EXTRA.filter((x) => x.formulario === it.formulario && x.area === it.area)) {
+        filas.push({ key: x.key, f, nodo: null, area: it.area, seccion: it.seccion, activa: it.activa, obligatorio: false, etiqueta: it.area, extra: true });
       }
-      for (const x of SEC_EXTRA.filter((x) => x.formulario === f.codigo)) filas.push({ key: x.key, f, nodo: null, etiqueta: "", extra: true });
     }
     return filas;
   }
@@ -143,27 +137,33 @@
     const o = SEC_OVR[r.key] || {};
     const persona = r.nodo ? OrgSCI.personaActual(r.nodo) : null;
     return {
-      usar: o.usar !== undefined ? o.usar : true,
+      // Se marcan solos los formularios de las áreas con alguien asignado y los 3 obligatorios
+      usar: o.usar !== undefined ? o.usar : (r.activa || r.obligatorio),
       nombre: o.nombre !== undefined ? o.nombre : (persona?.nombre || ""),
       telefono: o.telefono !== undefined ? o.telefono : (persona?.telefono || ""),
     };
   }
   function pintarSeccionesCrear() {
     SEC_FILAS = filasSecciones();
-    const ultimaDe = {};
-    SEC_FILAS.forEach((r, i) => { ultimaDe[r.f.codigo] = i; });
-    $("seccionesCrear").innerHTML = SEC_FILAS.map((r, i) => {
+    let html = "", areaActual = "";
+    SEC_FILAS.forEach((r, i) => {
+      if (r.area !== areaActual) {
+        areaActual = r.area;
+        html += `<div class="sec-area ${CLASE_AREA[r.seccion] || ""}"><b>${esc(r.area)}</b><span>${r.activa ? "Activa" : "Sin personal asignado"}</span></div>`;
+      }
       const v = valoresFila(r);
-      return `<div class="sec-fila ${v.usar ? "" : "apagada"}" data-key="${esc(r.key)}">
+      const ultimaDelForm = !SEC_FILAS[i + 1] || SEC_FILAS[i + 1].f.codigo !== r.f.codigo || SEC_FILAS[i + 1].area !== r.area;
+      html += `<div class="sec-fila ${v.usar ? "" : "apagada"}" data-key="${esc(r.key)}">
         <input type="checkbox" class="secMarcar" ${v.usar ? "checked" : ""} aria-label="Usar ${r.f.codigo}">
-        <div><span class="codigo">${r.f.codigo}</span> ${esc(r.f.titulo)}${r.etiqueta ? ` · <b>${esc(r.etiqueta)}</b>` : ""}<br>
-          <small class="ayuda">${r.nodo ? "Tomado del organigrama: " + esc(puestoDe(r.nodo)) : esc(r.f.responsableSugerido)}</small></div>
+        <div><span class="codigo">${r.f.codigo}</span> ${esc(r.f.titulo)}${r.obligatorio ? ` <span class="sec-oblig">Obligatorio</span>` : ""}<br>
+          <small class="ayuda">${r.nodo ? "Del organigrama: " + esc(puestoDe(r.nodo)) : "Sin responsable en el organigrama"}</small></div>
         <input type="text" class="secNombre" placeholder="Nombre del responsable" value="${esc(v.nombre)}">
         <input type="tel" class="secTelefono" placeholder="Teléfono (WhatsApp)" value="${esc(v.telefono)}">
         ${r.extra ? `<button type="button" class="btn btn-peligro btn-chico secQuitar">Quitar</button>`
-          : r.f.multiple && ultimaDe[r.f.codigo] === i ? `<button type="button" class="btn btn-borde btn-chico secOtra" data-form="${r.f.codigo}">+ otra</button>` : "<span></span>"}
+          : r.f.multiple && ultimaDelForm ? `<button type="button" class="btn btn-borde btn-chico secOtra" data-form="${r.f.codigo}" data-area="${esc(r.area)}">+ otra</button>` : "<span></span>"}
       </div>`;
-    }).join("");
+    });
+    $("seccionesCrear").innerHTML = html;
   }
   const ovr = (key) => (SEC_OVR[key] = SEC_OVR[key] || {});
   $("seccionesCrear").addEventListener("input", (e) => {
@@ -180,7 +180,7 @@
   });
   $("seccionesCrear").addEventListener("click", (e) => {
     const fila = e.target.closest(".sec-fila");
-    if (e.target.classList.contains("secOtra")) { SEC_EXTRA.push({ key: "x" + (++CREAR_SEQ), formulario: e.target.dataset.form }); pintarSeccionesCrear(); }
+    if (e.target.classList.contains("secOtra")) { SEC_EXTRA.push({ key: "x" + (++CREAR_SEQ), formulario: e.target.dataset.form, area: e.target.dataset.area }); pintarSeccionesCrear(); }
     if (e.target.classList.contains("secQuitar")) { SEC_EXTRA = SEC_EXTRA.filter((x) => x.key !== fila.dataset.key); pintarSeccionesCrear(); }
   });
   $("btnTodas").addEventListener("click", () => {
@@ -194,6 +194,7 @@
     const asignaciones = SEC_FILAS.map((r) => ({ r, v: valoresFila(r) })).filter((x) => x.v.usar).map(({ r, v }) => ({
       formulario: r.f.codigo,
       etiqueta: r.etiqueta,
+      area: r.area,
       responsable: { nombre: v.nombre.trim(), telefono: v.telefono.trim(), posicion: r.nodo ? puestoDe(r.nodo) : "" },
       nodoTemp: r.nodo ? r.nodo._id : "",
     }));

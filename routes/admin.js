@@ -54,6 +54,7 @@ function resumenAsignacion(a, req, incluirDatos = false) {
     abiertoPrimeraVez: a.abiertoPrimeraVez,
     enlace: enlaceLlenado(req, a.token),
     nodoOrganigrama: a.nodoOrganigrama || "",
+    area: a.area || "",
     ...(incluirDatos ? { datos: a.datos } : {}),
   };
 }
@@ -75,10 +76,11 @@ function resumenIncidente(inc, req) {
   };
 }
 
-function nuevaAsignacion({ formulario, etiqueta, responsable, nodoOrganigrama }) {
+function nuevaAsignacion({ formulario, etiqueta, responsable, nodoOrganigrama, area }) {
   return {
     _id: new mongoose.Types.ObjectId(),
     nodoOrganigrama: String(nodoOrganigrama || ""),
+    area: String(area || "").slice(0, 80),
     formulario,
     etiqueta: String(etiqueta || "").slice(0, 120),
     responsable: {
@@ -301,6 +303,8 @@ router.put("/incidentes/:id/asignaciones/:aid", async (req, res, next) => {
     for (const k of ["nombre", "telefono", "correo", "posicion"]) {
       if (b.responsable && b.responsable[k] !== undefined) set[`asignaciones.$.responsable.${k}`] = String(b.responsable[k]).slice(0, 150);
     }
+    // Si lo cambian a mano, deja de llenarse solo desde el organigrama
+    if (b.responsable && b.responsable.nombre !== undefined) set["asignaciones.$.nodoOrganigrama"] = "";
     if (b.estado === "en_proceso") set["asignaciones.$.estado"] = "en_proceso"; // reabrir una sección terminada
     const r = await Incidente.updateOne(
       { _id: req.params.id, ...filtroDelegacion(req.usuario), "asignaciones._id": req.params.aid },
