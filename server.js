@@ -18,7 +18,10 @@ app.use(express.urlencoded({ extended: true }));
 // Cabeceras básicas de seguridad
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "same-origin");
+  // "strict-origin-when-cross-origin": a otros sitios solo se manda el dominio
+  // (no la dirección completa con el token del QR). Los servidores de mapas
+  // lo exigen; con "same-origin" bloqueaban las imágenes del mapa.
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   next();
 });

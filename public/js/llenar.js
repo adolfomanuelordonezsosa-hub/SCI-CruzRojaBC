@@ -142,6 +142,7 @@
     "Playas de Rosarito": [32.3614, -117.0553], "San Quintín": [30.5606, -115.9386], "San Felipe": [31.0252, -114.8407],
   };
   const MAPAS = {}; // ruta -> { mapa, marcador, pendiente, ultimo }
+  let MAPA_CALLES_RESPALDO = false; // true si OpenStreetMap falló y se usan las calles de Esri
   const TEXTO_AUTOMATICO = new Set(); // descripciones que llenó el sistema (se actualizan si mueven el pin)
   function normalizarUbic(v) {
     if (!v) return { texto: "" };
@@ -221,10 +222,22 @@
     const u = normalizarUbic(leerRuta(ruta));
     const [centro, zoom] = tienePunto(u) ? [[u.lat, u.lng], 17] : centroInicial();
     const mapa = L.map(el, { doubleClickZoom: false, scrollWheelZoom: false }).setView(centro, zoom);
-    const calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" });
-    const satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
-    calles.addTo(mapa);
-    L.control.layers({ "Calles": calles, "Satélite": satelite }, null, { position: "topright" }).addTo(mapa);
+    const opc = { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", crossOrigin: true };
+    const calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { ...opc, attribution: "© OpenStreetMap" });
+    const calles2 = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { ...opc, attribution: "© Esri" });
+    const satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { ...opc, attribution: "© Esri" });
+    (MAPA_CALLES_RESPALDO ? calles2 : calles).addTo(mapa);
+    // Tres vistas: si una no carga, se puede cambiar con el botón de capas
+    L.control.layers({ "Calles": calles, "Calles (alterno)": calles2, "Satélite": satelite }, null, { position: "topright" }).addTo(mapa);
+    // Si OpenStreetMap no responde, se cambia solo a las calles alternas
+    // (y se recuerda para los demás mapas de la página).
+    let errores = 0;
+    calles.on("tileerror", () => {
+      if (++errores !== 3 || !mapa.hasLayer(calles)) return;
+      MAPA_CALLES_RESPALDO = true;
+      mapa.removeLayer(calles);
+      calles2.addTo(mapa);
+    });
     // La rueda del mouse solo hace zoom después de dar clic en el mapa (para no atorar la página)
     mapa.on("focus", () => mapa.scrollWheelZoom.enable());
     mapa.on("blur", () => mapa.scrollWheelZoom.disable());
