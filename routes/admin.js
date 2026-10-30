@@ -50,6 +50,7 @@ function resumenAsignacion(a, req, incluirDatos = false) {
     terminadoEn: a.terminadoEn,
     abiertoPrimeraVez: a.abiertoPrimeraVez,
     enlace: enlaceLlenado(req, a.token),
+    nodoOrganigrama: a.nodoOrganigrama || "",
     ...(incluirDatos ? { datos: a.datos } : {}),
   };
 }
@@ -182,6 +183,7 @@ router.get("/incidentes/:id", async (req, res, next) => {
       coordenadas: inc.coordenadas,
       asignaciones: inc.asignaciones.map((a) => resumenAsignacion(a, req, req.query.datos === "1")),
       victimasLista: inc.victimas,
+      organigrama: inc.organigrama || [],
       bitacora: inc.bitacora.slice(-100).reverse(),
     });
   } catch (err) { next(err); }

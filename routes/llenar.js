@@ -5,6 +5,7 @@ const express = require("express");
 const Incidente = require("../models/Incidente");
 const Catalogo = require("../models/Catalogo");
 const OpcionesCampo = require("../models/OpcionesCampo");
+const { obtenerOrganigrama, arbolIncidente } = require("../utils/organigrama");
 const { obtenerFormulario, calcularAvance } = require("../config/formularios");
 const { limpiarDatos } = require("../utils/limpiarDatos");
 const { subirImagen } = require("../utils/subidas");
@@ -19,7 +20,7 @@ async function buscarPorToken(token, proyeccionExtra = {}) {
   if (!tokenValido(token)) return null;
   const inc = await Incidente.findOne(
     { "asignaciones.token": token },
-    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
+    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, organigrama: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
   ).lean();
   if (!inc || !inc.asignaciones?.length) return null;
   return { inc, a: inc.asignaciones[0] };
@@ -59,8 +60,18 @@ router.get("/:token", async (req, res, next) => {
     const conf = await OpcionesCampo.find({ clave: { $regex: "^" + a.formulario.replace(/[^A-Z0-9-]/gi, "") + "\\." } }).lean();
     const opciones = {};
     for (const o of conf) if (o.opciones?.length || o.ayuda) opciones[o.clave.slice(prefijo.length)] = { opciones: o.opciones || [], ayuda: o.ayuda || "" };
+    // Organigrama del incidente (para llenar nombres solos y para el SCI-201)
+    let organigrama = [];
+    try {
+      const arbol = arbolIncidente(await obtenerOrganigrama(), inc.organigrama || []);
+      organigrama = arbol.map((e) => ({
+        codigo: e.nodo.codigo, puesto: e.pos.nombre, etiqueta: e.nodo.etiqueta || "", profundidad: e.profundidad,
+        nombre: e.persona?.nombre || "", reportaA: e.padre ? (arbol.find((x) => x.nodo === e.padre)?.persona?.nombre || "") : "",
+      }));
+    } catch { organigrama = []; }
     res.json({
       opciones,
+      organigrama,
       incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio, coordenadas: inc.coordenadas },
       asignacion: { formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, estado: a.estado, version: a.version, datos: a.datos || {}, actualizado: a.actualizado },
       formulario: f,

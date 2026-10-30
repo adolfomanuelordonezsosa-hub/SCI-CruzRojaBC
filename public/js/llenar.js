@@ -63,14 +63,41 @@
       programarGuardado(1500);
     }
 
+    const sugeridos = !SOLO_LECTURA && aplicarSugerencias();
     const i = INFO.incidente;
     $("cabIncidente").textContent = `${i.folio} · ${i.nombre}`;
     document.title = `${F.codigo} — ${i.nombre}`;
     pintar();
     $("barraGuardar").classList.toggle("oculto", SOLO_LECTURA);
+    if (sugeridos) { sucio = true; guardarLocal(); marcar("Nombres llenados desde el organigrama…"); programarGuardado(2000); }
   }
 
   // ------------------------------------------------------------------ pintar
+  // Nombres que se llenan solos con el organigrama del incidente (solo si
+  // el campo está vacío; la persona puede cambiarlos)
+  function nombreSugerido(origen) {
+    const r = INFO.asignacion.responsable || {};
+    if (origen === "responsable") return r.nombre || "";
+    if (origen === "responsable.posicion") return r.posicion || "";
+    if (origen === "responsable+posicion") return [r.nombre, r.posicion].filter(Boolean).join(" — ");
+    const e = (INFO.organigrama || []).find((x) => x.codigo === origen && x.nombre);
+    return e ? e.nombre : "";
+  }
+  function aplicarSugerencias() {
+    let cambiado = false;
+    for (const c of F.campos) {
+      if (c.firmaDe && c.tipo === "firma") {
+        const actual = DATOS[c.id] || {};
+        const n = nombreSugerido(c.firmaDe);
+        if (n && !String(actual.nombre || "").trim()) { DATOS[c.id] = { ...actual, nombre: n }; cambiado = true; }
+      } else if (c.sugerirDe && (c.tipo === "texto" || c.tipo === "area")) {
+        const n = nombreSugerido(c.sugerirDe);
+        if (n && !String(DATOS[c.id] || "").trim()) { DATOS[c.id] = n; cambiado = true; }
+      }
+    }
+    return cambiado;
+  }
+
   function valorAuto(c) {
     const campo = c.auto.split(".")[1];
     return INFO.incidente[campo] || "";
@@ -400,8 +427,13 @@
       </div>`;
     }
     if (c.tipo === "imagen") {
-      return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>
-        ${v ? `<img class="imagen-prev" src="${esc(v)}" alt="">` : `<div class="ayuda" style="margin-bottom:6px">Sin imagen</div>`}
+      // SCI-201 punto 18: se muestra el organigrama que armó la administración
+      const orgSistema = c.id === "organigrama" && (INFO.organigrama || []).length
+        ? `<div class="org-llenar"><div class="ayuda" style="margin-bottom:6px">Organigrama actual del incidente (lo arma la administración). Si no subes imagen, este es el que sale en el documento.</div>
+            ${INFO.organigrama.map((e) => `<div class="org-llenar-fila" style="padding-left:${e.profundidad * 16 + 8}px">${e.profundidad ? "↳ " : ""}<b>${esc(e.puesto)}${e.etiqueta ? " — " + esc(e.etiqueta) : ""}</b>: ${e.nombre ? esc(e.nombre) : "<i>sin asignar</i>"}</div>`).join("")}</div>`
+        : "";
+      return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${orgSistema}
+        ${v ? `<img class="imagen-prev" src="${esc(v)}" alt="">` : orgSistema ? "" : `<div class="ayuda" style="margin-bottom:6px">Sin imagen</div>`}
         ${SOLO_LECTURA ? "" : `<label class="btn btn-borde btn-chico">📷 ${v ? "Cambiar" : "Tomar o subir"} imagen<input type="file" accept="image/*" data-imagen="${esc(c.id)}" hidden></label>
         ${v ? `<button type="button" class="btn btn-peligro btn-chico" data-imagen-quitar="${esc(c.id)}">Quitar</button>` : ""}`}
       </div>`;

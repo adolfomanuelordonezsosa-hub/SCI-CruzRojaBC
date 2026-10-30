@@ -37,7 +37,7 @@
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
     $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
-    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion"].includes(inicial) ? inicial : "activos");
+    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion", "organigrama"].includes(inicial) ? inicial : "activos");
   }
 
   async function actualizarContadores() {
@@ -59,6 +59,7 @@
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
     if (v === "configuracion") cargarConfiguracion();
+    if (v === "organigrama") OrgSCI.pintarReferencia($("orgReferencia"));
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
   $("btnSalir").addEventListener("click", async () => { try { await SCI.api("/api/auth/logout", { method: "POST" }); } catch {} SCI.salir(); });
@@ -133,7 +134,7 @@
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
       actualizarContadores();
       mostrarVista("activos");
-      abrirDetalle(r.id);
+      abrirDetalle(r.id, "organigrama"); // al crear, primero se arma el organigrama
     } catch (ex) {
       $("errorCrear").textContent = ex.message;
     } finally {
@@ -194,10 +195,12 @@
   }));
 
   // ------------------------------------------------------------------ detalle
-  async function abrirDetalle(id) {
+  let ORG_PINTADO = "";
+  async function abrirDetalle(id, pestana = "secciones") {
     DETALLE = { id };
-    document.querySelectorAll("#detPestanas button").forEach((b, i) => b.classList.toggle("activa", i === 0));
-    document.querySelectorAll("[data-pestana]").forEach((p) => p.classList.toggle("oculto", p.dataset.pestana !== "secciones"));
+    ORG_PINTADO = "";
+    document.querySelectorAll("#detPestanas button").forEach((b) => b.classList.toggle("activa", b.dataset.pest === pestana));
+    document.querySelectorAll("[data-pestana]").forEach((p) => p.classList.toggle("oculto", p.dataset.pestana !== pestana));
     abrirModal("modalDetalle");
     await refrescarDetalle(true);
     clearInterval(refrescoDetalle);
@@ -211,6 +214,16 @@
     if (!DETALLE || DETALLE.id !== String(d.id)) return;
     DETALLE = { ...d, id: String(d.id) };
     const activo = d.estado === "activo";
+    // Organigrama: solo se vuelve a dibujar si cambió algo
+    const firmaOrg = JSON.stringify([d.organigrama, d.asignaciones.map((a) => [a.id, a.nodoOrganigrama, a.estado, a.avance]), activo]);
+    if (firmaOrg !== ORG_PINTADO) {
+      try {
+        await OrgSCI.cargar();
+        OrgSCI.pintarIncidente($("detOrganigrama"), DETALLE, activo);
+        OrgSCI.alCambiar(() => refrescarDetalle(false));
+        ORG_PINTADO = firmaOrg;
+      } catch (e) { $("detOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+    }
     $("detFolio").textContent = `${d.folio} · ${d.delegacion}`;
     $("detNombre").textContent = d.nombre;
     $("detMeta").innerHTML = `<span class="etiqueta e-${d.estado}">${activo ? "ACTIVO" : "CERRADO"}</span><span class="etiqueta p-${esc(d.prioridad)}">${esc(d.prioridad)}</span><span>${esc(d.tipo || "")}</span>${d.lugar ? `<span>📍 ${esc(d.lugar)}</span>` : ""}`;

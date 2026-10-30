@@ -15,7 +15,8 @@
     "hospitales": "SELECT * FROM dbo.vw_sci_hospitales",
     "unidades":   "SELECT * FROM dbo.vw_sci_unidades",
     "personal":   "SELECT * FROM dbo.vw_sci_personal",
-    "canales":    "SELECT * FROM dbo.vw_sci_canales"
+    "canales":    "SELECT * FROM dbo.vw_sci_canales",
+    "organigrama": "SELECT * FROM dbo.vw_sci_organigrama"
   },
 
   "respaldo": true

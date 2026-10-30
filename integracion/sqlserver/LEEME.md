@@ -16,6 +16,12 @@ El sistema web vive en internet (Railway + MongoDB Atlas) y tu SQL Server vive e
    - Vistas `vw_sci_*` (lo que se manda al sistema)
    - Respaldo: `Respaldo_Incidentes`, `Respaldo_Secciones`, `Respaldo_Victimas`
 
+## 1-B. Organigrama SCI
+Ejecuta también `02_organigrama.sql` (después del 01). Crea los 33 puestos del SCI, sus funciones, limitaciones y qué formulario le toca a cada uno.
+- Para cambiar una función: edita `dbo.SCI_Funciones` (o ponle `Activa = 0`).
+- Para decir quién está capacitado para qué puesto: `dbo.Personal_Competencias`.
+- En el sistema, esas personas salen primero (con ⭐) al asignar responsables.
+
 ## 2. Meter la información
 Cuando te pasen los datos (Excel normalmente):
 - **Rápido:** clic derecho en la base → *Tareas → Importar datos…* → origen Excel → destino la tabla (`dbo.Hospitales`, etc.).

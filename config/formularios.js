@@ -21,6 +21,9 @@
 //  información del incidente y lo deja bloqueado.
 //  "catalogo": "hospitales" sugiere valores que vienen de SQL Server.
 //  "ancho": "medio" pone dos campos lado a lado.
+//  "firmaDe" / "sugerirDe": el nombre se llena solo con quien ocupa ese
+//  puesto en el organigrama del incidente (ej. "CI", "JSO") o con el
+//  responsable de la sección ("responsable", "responsable.posicion").
 // =====================================================================
 
 const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
@@ -58,7 +61,7 @@ const FORMULARIOS = [
       { id: "canales", etiqueta: "13. Distribución de canales de comunicación", tipo: "area", ancho: "medio" },
       { id: "croquis", etiqueta: "15. Mapa situacional o croquis del incidente", tipo: "imagen" },
       { id: "organigrama", etiqueta: "18. Organigrama actual de la estructura", tipo: "imagen" },
-      { id: "firmaCI", etiqueta: "14. Comandante del Incidente (nombre, apellidos y firma)", tipo: "firma" },
+      { id: "firmaCI", etiqueta: "14. Comandante del Incidente (nombre, apellidos y firma)", tipo: "firma", firmaDe: "CI" },
     ],
   },
   {
@@ -82,8 +85,8 @@ const FORMULARIOS = [
       },
       { id: "mensajeSeguridad", etiqueta: "11. Mensaje general de seguridad de acuerdo a las amenazas identificadas", tipo: "area" },
       { id: "pronostico", etiqueta: "12. Pronóstico del tiempo", tipo: "area" },
-      { id: "firmaPrepara", etiqueta: "13. Preparado por Jefe de Planificación (nombre y firma)", tipo: "firma", ancho: "medio" },
-      { id: "firmaAprueba", etiqueta: "14. Aprobado por Comandante del Incidente (firma)", tipo: "firma", ancho: "medio" },
+      { id: "firmaPrepara", etiqueta: "13. Preparado por Jefe de Planificación (nombre y firma)", tipo: "firma", ancho: "medio", firmaDe: "JSP" },
+      { id: "firmaAprueba", etiqueta: "14. Aprobado por Comandante del Incidente (firma)", tipo: "firma", ancho: "medio", firmaDe: "CI" },
     ],
   },
   {
@@ -113,8 +116,8 @@ const FORMULARIOS = [
           { id: "observaciones", etiqueta: "Observaciones", tipo: "texto" },
         ],
       },
-      { id: "firmaPrepara", etiqueta: "8. Preparado por (nombre y firma)", tipo: "firma", ancho: "medio" },
-      { id: "firmaAprueba", etiqueta: "9. Aprobado por Jefe Sección de Operaciones (firma)", tipo: "firma", ancho: "medio" },
+      { id: "firmaPrepara", etiqueta: "8. Preparado por (nombre y firma)", tipo: "firma", ancho: "medio", firmaDe: "responsable" },
+      { id: "firmaAprueba", etiqueta: "9. Aprobado por Jefe Sección de Operaciones (firma)", tipo: "firma", ancho: "medio", firmaDe: "JSO" },
     ],
   },
   {
@@ -136,7 +139,7 @@ const FORMULARIOS = [
           { id: "observaciones", etiqueta: "10. Observaciones", tipo: "texto" },
         ],
       },
-      { id: "firmaLUCO", etiqueta: "11. Preparado por el LUCO (nombre, apellidos y firma)", tipo: "firma" },
+      { id: "firmaLUCO", etiqueta: "11. Preparado por el LUCO (nombre, apellidos y firma)", tipo: "firma", firmaDe: "U-COM" },
     ],
   },
   {
@@ -147,7 +150,7 @@ const FORMULARIOS = [
     campos: [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       FECHA_PREP(2),
-      { id: "preparaNombre", etiqueta: "3. Nombre y posición de quien prepara", tipo: "texto" },
+      { id: "preparaNombre", etiqueta: "3. Nombre y posición de quien prepara", tipo: "texto", sugerirDe: "responsable+posicion" },
       { id: "periodo", etiqueta: "4. Periodo Operacional No.", tipo: "numero", ancho: "tercio" },
       { id: "periodoInicio", etiqueta: "5. Fecha/Hora inicio", tipo: "fechahora", ancho: "tercio" },
       { id: "periodoFin", etiqueta: "6. Fecha/Hora fin", tipo: "fechahora", ancho: "tercio" },
@@ -172,7 +175,7 @@ const FORMULARIOS = [
         ],
       },
       { id: "notas", etiqueta: "22. Notas adicionales", tipo: "area" },
-      { id: "firmaUM", etiqueta: "23. Firma del Líder de la Unidad Médica", tipo: "firma" },
+      { id: "firmaUM", etiqueta: "23. Firma del Líder de la Unidad Médica", tipo: "firma", firmaDe: "U-MED" },
     ],
   },
   {
@@ -185,7 +188,7 @@ const FORMULARIOS = [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       { id: "lugarRegistro", etiqueta: "2. Lugar de registro", tipo: "seleccion", opciones: ["ACV", "Unidad Médica", "Otro"], ancho: "medio" },
       { id: "lugarOtro", etiqueta: "2. Otro (especifique)", tipo: "texto", ancho: "medio" },
-      { id: "responsablePosicion", etiqueta: "3. Nombre del responsable de la posición", tipo: "texto" },
+      { id: "responsablePosicion", etiqueta: "3. Nombre del responsable de la posición", tipo: "texto", sugerirDe: "ACV" },
       {
         id: "pacientes", etiqueta: "Registro de pacientes y clasificación triage", tipo: "tabla",
         columnas: [
@@ -198,7 +201,7 @@ const FORMULARIOS = [
           { id: "fechaHora", etiqueta: "10. Fecha y hora", tipo: "fechahora" },
         ],
       },
-      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Encargado del ACV y/o Líder de la Unidad Médica)", tipo: "firma" },
+      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Encargado del ACV y/o Líder de la Unidad Médica)", tipo: "firma", firmaDe: "ACV" },
     ],
   },
   {
@@ -226,7 +229,7 @@ const FORMULARIOS = [
           { id: "desmovilizado", etiqueta: "Desmovilizado (¿por quién? / fecha-hora)", tipo: "texto" },
         ],
       },
-      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Líder de la Unidad de Recursos y/o Registrador)", tipo: "firma" },
+      { id: "firmaElaboro", etiqueta: "Nombre y firma de quien lo elaboró (Líder de la Unidad de Recursos y/o Registrador)", tipo: "firma", firmaDe: "U-REC" },
     ],
   },
   {
@@ -239,8 +242,8 @@ const FORMULARIOS = [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       FECHA_PREP(2),
       ...PERIODO(3, 4, 5),
-      { id: "personaCargo", etiqueta: "6. Nombre de persona a cargo", tipo: "texto", ancho: "tercio" },
-      { id: "posicion", etiqueta: "7. Posición", tipo: "texto", ancho: "tercio" },
+      { id: "personaCargo", etiqueta: "6. Nombre de persona a cargo", tipo: "texto", ancho: "tercio", sugerirDe: "responsable" },
+      { id: "posicion", etiqueta: "7. Posición", tipo: "texto", ancho: "tercio", sugerirDe: "responsable.posicion" },
       { id: "institucion", etiqueta: "Institución a la que pertenece", tipo: "texto", ancho: "tercio" },
       { id: "personalAsignado", etiqueta: "8. Lista de personal asignado", tipo: "area" },
       {
@@ -250,7 +253,7 @@ const FORMULARIOS = [
           { id: "evento", etiqueta: "Eventos principales / decisiones / acciones tomadas", tipo: "area" },
         ],
       },
-      { id: "firmaPrepara", etiqueta: "10. Preparado por (nombres, apellidos, firma y posición)", tipo: "firma" },
+      { id: "firmaPrepara", etiqueta: "10. Preparado por (nombres, apellidos, firma y posición)", tipo: "firma", firmaDe: "responsable" },
     ],
   },
   {
@@ -268,24 +271,24 @@ const FORMULARIOS = [
         id: "checkPlanificacion", etiqueta: "5. Lista de verificación — Sección de Planificación", tipo: "casillas",
         opciones: ["Completar actividades PAI", "Entregar formularios a Doc.", "SCI-202", "SCI-211", "SCI-214", "Reunión de evaluación de sección", "Devolver recursos asignados"],
       },
-      { id: "firmaJSP", etiqueta: "Firma JSP", tipo: "firma", ancho: "medio" },
+      { id: "firmaJSP", etiqueta: "Firma JSP", tipo: "firma", ancho: "medio", firmaDe: "JSP" },
       {
         id: "checkOperaciones", etiqueta: "6. Lista de verificación — Sección de Operaciones", tipo: "casillas",
         opciones: ["Completar actividades PAI", "Recoger, clasificar y reabastecer HEAS", "Reportar deficiencias o daños HEAS", "Disponer residuos", "Entregar SCI-204, SCI-207 y SCI-214", "Cierre contable preliminar"],
       },
-      { id: "firmaJSO", etiqueta: "Firma JSO", tipo: "firma", ancho: "medio" },
+      { id: "firmaJSO", etiqueta: "Firma JSO", tipo: "firma", ancho: "medio", firmaDe: "JSO" },
       {
         id: "checkLogistica", etiqueta: "7. Lista de verificación — Sección de Logística", tipo: "casillas",
         opciones: ["Devolver radios/celulares", "Limpiar y reabastecer vehículos", "Embalar insumos de alimentación no usados", "Limpiar/desmontar instalaciones", "Entregar SCI-205, SCI-206 y SCI-214"],
       },
-      { id: "firmaJSL", etiqueta: "Firma JSL", tipo: "firma", ancho: "medio" },
+      { id: "firmaJSL", etiqueta: "Firma JSL", tipo: "firma", ancho: "medio", firmaDe: "JSL" },
       {
         id: "checkFinanzas", etiqueta: "8. Lista de verificación — Sección de Administración y Finanzas", tipo: "casillas",
         opciones: ["Colectar documentos contables pendientes", "Cierres contables", "Informes tiempo horas/hombre", "Tramitar pagos pendientes", "Entregar SCI-214"],
       },
-      { id: "firmaJSAF", etiqueta: "Firma JSAF", tipo: "firma", ancho: "medio" },
-      { id: "preparoNombre", etiqueta: "9. Preparado por (nombre)", tipo: "texto", ancho: "medio" },
-      { id: "preparoPosicion", etiqueta: "10. Posición", tipo: "texto", ancho: "medio" },
+      { id: "firmaJSAF", etiqueta: "Firma JSAF", tipo: "firma", ancho: "medio", firmaDe: "JSAF" },
+      { id: "preparoNombre", etiqueta: "9. Preparado por (nombre)", tipo: "texto", ancho: "medio", sugerirDe: "responsable" },
+      { id: "preparoPosicion", etiqueta: "10. Posición", tipo: "texto", ancho: "medio", sugerirDe: "responsable.posicion" },
     ],
   },
 ];

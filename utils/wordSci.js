@@ -9,6 +9,7 @@ const {
 } = require("docx");
 const { imageSize } = require("image-size");
 const { FORMULARIOS, obtenerFormulario } = require("../config/formularios");
+const { obtenerOrganigrama, arbolIncidente } = require("./organigrama");
 
 const ROJO = "C8102E";
 const GRIS = "F2F2F2";
@@ -160,7 +161,33 @@ function tablaDatos(campo, filas) {
   ];
 }
 
-function cuerpoFormulario(f, inc, a) {
+// Tabla con el organigrama del incidente (puesto, responsable, a quién reporta, turno)
+function tablaOrganigrama(inc, arbol) {
+  if (!arbol || !arbol.length) return [parrafo(txt("Sin organigrama capturado.", { italics: true, color: "777777" }))];
+  const turno = (p) => p && (p.turnoInicio || p.turnoFin) ? `${p.turnoInicio ? fmtFecha(p.turnoInicio) : "…"} a ${p.turnoFin ? fmtFecha(p.turnoFin) : "…"}` : "";
+  const encabezados = ["Puesto", "Responsable", "Teléfono", "Reporta a", "Turno"];
+  const anchos = [34, 22, 13, 18, 13];
+  return [new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({ tableHeader: true, children: encabezados.map((h, i) => celda(parrafo(txt(h, { bold: true, size: 15 })), { ancho: anchos[i], fondo: GRIS })) }),
+      ...arbol.map((e) => {
+        const puesto = "    ".repeat(e.profundidad) + (e.profundidad ? "↳ " : "") + e.pos.nombre + (e.nodo.etiqueta ? ` — ${e.nodo.etiqueta}` : "");
+        const jefe = e.padre ? (arbol.find((x) => x.nodo === e.padre)?.persona?.nombre || "(sin asignar)") : "—";
+        const relevos = (e.nodo.personas || []).filter((p) => p !== e.persona).map((p) => `${p.nombre}${turno(p) ? " (" + turno(p) + ")" : ""}`);
+        return new TableRow({ children: [
+          celda(parrafo(txt(puesto, { size: 15, bold: e.profundidad <= 1 })), { ancho: anchos[0] }),
+          celda([parrafo(txt(e.persona?.nombre || "(sin asignar)", { size: 15 })), ...(relevos.length ? [parrafo(txt("Relevos: " + relevos.join("; "), { size: 13, color: "666666" }))] : [])], { ancho: anchos[1] }),
+          celda(parrafo(txt(e.persona?.telefono || "", { size: 15 })), { ancho: anchos[2] }),
+          celda(parrafo(txt(jefe, { size: 15 })), { ancho: anchos[3] }),
+          celda(parrafo(txt(turno(e.persona), { size: 14 })), { ancho: anchos[4] }),
+        ] });
+      }),
+    ],
+  })];
+}
+
+function cuerpoFormulario(f, inc, a, arbol) {
   const datos = { ...(a.datos || {}) };
   // Campos que se llenan solos con la información del incidente
   for (const c of f.campos) if (c.auto) datos[c.id] = inc[c.auto.split(".")[1]];
@@ -186,6 +213,14 @@ function cuerpoFormulario(f, inc, a) {
       bloques.push(parrafo(txt(c.etiqueta, { bold: true, size: 22, color: ROJO }), { align: AlignmentType.CENTER, antes: 120, despues: 120 }));
       continue;
     }
+    // SCI-201 punto 18: si no subieron imagen del organigrama, va el del sistema
+    if (c.id === "organigrama" && c.tipo === "imagen" && !datos[c.id] && arbol && arbol.length) {
+      cerrarFila();
+      bloques.push(parrafo(txt(c.etiqueta + ":", { bold: true, size: 19 }), { antes: 120, despues: 60 }));
+      bloques.push(...tablaOrganigrama(inc, arbol));
+      bloques.push(parrafo(txt(" "), { despues: 60 }));
+      continue;
+    }
     if (c.tipo === "tabla") {
       cerrarFila();
       bloques.push(...tablaDatos(c, datos[c.id]));
@@ -209,6 +244,9 @@ function cuerpoFormulario(f, inc, a) {
 async function generarWordIncidente(inc, asignaciones = null) {
   const orden = (cod) => FORMULARIOS.findIndex((f) => f.codigo === cod);
   const lista = (asignaciones || inc.asignaciones || []).slice().sort((x, y) => orden(x.formulario) - orden(y.formulario));
+
+  let arbol = [];
+  try { arbol = arbolIncidente(await obtenerOrganigrama(), inc.organigrama || []); } catch { arbol = []; }
 
   const secciones = [];
   if (!asignaciones) {
@@ -236,6 +274,17 @@ async function generarWordIncidente(inc, asignaciones = null) {
     });
   }
 
+  if (!asignaciones && arbol.length) {
+    secciones.push({
+      properties: { page: { margin: { top: 720, bottom: 720, left: 720, right: 720 } } },
+      children: [
+        parrafo(txt("ORGANIGRAMA DEL INCIDENTE", { bold: true, size: 28 }), { align: AlignmentType.CENTER, despues: 60 }),
+        parrafo(txt(`${inc.folio} · ${inc.nombre}`, { size: 18, color: "555555" }), { align: AlignmentType.CENTER, despues: 200 }),
+        ...tablaOrganigrama(inc, arbol),
+      ],
+    });
+  }
+
   for (const a of lista) {
     const f = obtenerFormulario(a.formulario);
     if (!f) continue;
@@ -250,7 +299,7 @@ async function generarWordIncidente(inc, asignaciones = null) {
       footers: {
         default: new Footer({ children: [parrafo([txt(`${inc.folio} · ${f.codigo} · Página `, { size: 14, color: "777777" }), new TextRun({ children: [PageNumber.CURRENT], size: 14, color: "777777" })], { align: AlignmentType.RIGHT })] }),
       },
-      children: cuerpoFormulario(f, inc, a),
+      children: cuerpoFormulario(f, inc, a, arbol),
     });
   }
 

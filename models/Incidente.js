@@ -16,6 +16,7 @@ const asignacionSchema = new mongoose.Schema(
       posicion: { type: String, default: "" },
     },
     token: { type: String, required: true, index: true },
+    nodoOrganigrama: { type: String, default: "" }, // nodo del organigrama al que está ligada
     datos: { type: mongoose.Schema.Types.Mixed, default: {} },
     estado: { type: String, enum: ["pendiente", "en_proceso", "terminado"], default: "pendiente" },
     avance: { type: Number, default: 0 },
@@ -45,6 +46,34 @@ const victimaSchema = new mongoose.Schema(
   { _id: true }
 );
 
+// Organigrama del incidente: cada "nodo" es un puesto SCI activado.
+// Los puestos que permiten varios (Divisiones, Grupos, Ramas...) tienen un
+// nodo por cada uno, con su etiqueta (ej. "División A") y de quién dependen.
+// Un puesto puede tener varias personas por turnos (titular y relevos).
+const personaNodoSchema = new mongoose.Schema(
+  {
+    nombre: { type: String, default: "" },
+    telefono: { type: String, default: "" },
+    personalId: { type: String, default: "" }, // clave en SQL Server, si salió de la lista
+    turnoInicio: Date,
+    turnoFin: Date,
+    rol: { type: String, default: "Titular" }, // Titular / Relevo
+  },
+  { _id: true }
+);
+const nodoOrganigramaSchema = new mongoose.Schema(
+  {
+    codigo: { type: String, required: true },     // código del puesto (CI, JSO, DIV...)
+    etiqueta: { type: String, default: "" },       // para los que pueden ser varios
+    padreNodo: { type: String, default: "" },      // id de otro nodo o "pos:CODIGO"
+    personas: [personaNodoSchema],
+    notas: { type: String, default: "" },
+    asignacionesLigadas: [{ type: String }],       // formularios que se llenan con este responsable
+    creado: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const bitacoraSchema = new mongoose.Schema(
   { fecha: { type: Date, default: Date.now }, quien: String, accion: String },
   { _id: false }
@@ -67,6 +96,7 @@ const incidenteSchema = new mongoose.Schema(
     creadoPorNombre: String,
     asignaciones: [asignacionSchema],
     victimas: [victimaSchema],
+    organigrama: [nodoOrganigramaSchema],
     bitacora: [bitacoraSchema],
   },
   { timestamps: true }

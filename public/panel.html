@@ -32,10 +32,11 @@
         <span class="contador" id="cuentaCerrados" style="color:#1f4f99">–</span>
       </button>
     </nav>
-    <div class="menu-secundario soloAdmin oculto">
-      <button class="btn btn-borde btn-chico" data-vista="usuarios">👥 Usuarios</button>
-      <button class="btn btn-borde btn-chico" data-vista="configuracion">⚙️ Configuración de formularios SCI</button>
-      <button class="btn btn-borde btn-chico" data-vista="integracion">🔌 Integraciones (API / SQL Server)</button>
+    <div class="menu-secundario">
+      <button class="btn btn-borde btn-chico" data-vista="organigrama">🏛 Organigrama SCI</button>
+      <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="usuarios">👥 Usuarios</button>
+      <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="configuracion">⚙️ Configuración de formularios SCI</button>
+      <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="integracion">🔌 Integraciones (API / SQL Server)</button>
     </div>
 
     <!-- ===================================================== CREAR -->
@@ -109,6 +110,12 @@
       <div class="tabla-scroll"><table class="tabla" id="tablaUsuarios"></table></div>
     </section>
 
+    <!-- ===================================================== ORGANIGRAMA (referencia) -->
+    <section class="panel vista oculto" id="vista-organigrama">
+      <h2>Organigrama del Sistema de Comando de Incidentes</h2>
+      <div id="orgReferencia"></div>
+    </section>
+
     <!-- ===================================================== CONFIGURACIÓN SCI -->
     <section class="panel vista oculto" id="vista-configuracion">
       <h2>Configuración de formularios SCI</h2>
@@ -153,11 +160,13 @@
       <div class="modal-cuerpo">
         <div class="resumen-inc" id="detResumen"></div>
         <div class="pestanas" id="detPestanas">
+          <button data-pest="organigrama">Organigrama</button>
           <button class="activa" data-pest="secciones">Secciones y QR</button>
           <button data-pest="victimas">Víctimas (triage)</button>
           <button data-pest="bitacora">Bitácora del sistema</button>
           <button data-pest="datos">Datos generales</button>
         </div>
+        <div data-pestana="organigrama" class="oculto"><div id="detOrganigrama"></div></div>
         <div data-pestana="secciones">
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" id="detAgregarCaja">
             <select id="detNuevoForm" style="max-width:320px"></select>
@@ -222,6 +231,7 @@
   </div>
 
   <script src="/js/comun.js"></script>
+  <script src="/js/organigrama.js"></script>
   <script src="/js/panel.js"></script>
 </body>
 </html>

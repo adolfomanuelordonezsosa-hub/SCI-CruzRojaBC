@@ -11,6 +11,7 @@ const Incidente = require("../models/Incidente");
 const Catalogo = require("../models/Catalogo");
 const { requiereLlaveApi } = require("../middleware/auth");
 const { FORMULARIOS } = require("../config/formularios");
+const { limpiarCache } = require("../utils/organigrama");
 
 const router = express.Router();
 router.use(requiereLlaveApi);
@@ -106,6 +107,7 @@ router.put("/catalogos/:tipo", async (req, res, next) => {
     }
     if (ops.length) await Catalogo.bulkWrite(ops, { ordered: false });
     const borrados = req.query.reemplazar === "0" ? { deletedCount: 0 } : await Catalogo.deleteMany({ tipo, clave: { $nin: claves } });
+    if (tipo === "organigrama") limpiarCache();
     res.json({ ok: true, tipo, recibidos: registros.length, guardados: ops.length, borrados: borrados.deletedCount });
   } catch (err) { next(err); }
 });
