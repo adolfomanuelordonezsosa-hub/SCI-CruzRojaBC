@@ -34,6 +34,7 @@
     </nav>
     <div class="menu-secundario soloAdmin oculto">
       <button class="btn btn-borde btn-chico" data-vista="usuarios">👥 Usuarios</button>
+      <button class="btn btn-borde btn-chico" data-vista="configuracion">⚙️ Configuración de formularios SCI</button>
       <button class="btn btn-borde btn-chico" data-vista="integracion">🔌 Integraciones (API / SQL Server)</button>
     </div>
 
@@ -106,6 +107,18 @@
       </form>
       <p class="error" id="errorUsuario"></p>
       <div class="tabla-scroll"><table class="tabla" id="tablaUsuarios"></table></div>
+    </section>
+
+    <!-- ===================================================== CONFIGURACIÓN SCI -->
+    <section class="panel vista oculto" id="vista-configuracion">
+      <h2>Configuración de formularios SCI</h2>
+      <p class="ayuda">Para cada pregunta puedes dejar una lista de opciones (por ejemplo, mensajes de seguridad, estrategias o tácticas frecuentes). Al llenar, el responsable solo toca la opción y se agrega a su respuesta; también puede seguir escribiendo lo que quiera. Los cambios aplican a los formularios desde el momento en que guardas.</p>
+      <div class="filtros">
+        <select id="cfgForm"></select>
+        <input type="search" id="cfgBuscar" placeholder="Buscar pregunta (ej. seguridad, táctica, canal)">
+        <select id="cfgSolo"><option value="">Todas las preguntas</option><option value="con">Solo las que ya tienen opciones</option><option value="sin">Solo las que no tienen opciones</option></select>
+      </div>
+      <div id="cfgLista" class="cfg-lista"></div>
     </section>
 
     <!-- ===================================================== INTEGRACIÓN -->

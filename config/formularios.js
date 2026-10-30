@@ -325,3 +325,26 @@ function calcularAvance(codigo, datos = {}) {
 }
 
 module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance };
+
+// Preguntas a las que la administración les puede configurar opciones:
+// todos los campos de texto (y las columnas de texto de las tablas).
+function camposConfigurables() {
+  const lista = [];
+  for (const f of FORMULARIOS) {
+    for (const c of f.campos) {
+      if (c.auto || c.autoApertura) continue;
+      if (c.tipo === "texto" || c.tipo === "area") {
+        lista.push({ clave: `${f.codigo}.${c.id}`, formulario: f.codigo, tituloFormulario: f.titulo, etiqueta: c.etiqueta, tipo: c.tipo });
+      }
+      if (c.tipo === "tabla") {
+        for (const col of c.columnas || []) {
+          if (col.tipo === "texto" || col.tipo === "area") {
+            lista.push({ clave: `${f.codigo}.${c.id}.${col.id}`, formulario: f.codigo, tituloFormulario: f.titulo, etiqueta: `${c.etiqueta} → ${col.etiqueta}`, tipo: col.tipo, enTabla: true });
+          }
+        }
+      }
+    }
+  }
+  return lista;
+}
+module.exports.camposConfigurables = camposConfigurables;

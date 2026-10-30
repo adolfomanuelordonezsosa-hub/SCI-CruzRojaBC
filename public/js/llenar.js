@@ -76,21 +76,73 @@
     return INFO.incidente[campo] || "";
   }
 
+  // ------------------------------------------------------------------ opciones configuradas por la administración
+  function claveOpciones(ruta) { return ruta.split(".").filter((p) => !/^\d+$/.test(p)).join("."); }
+  function confOpciones(ruta) { return (INFO.opciones || {})[claveOpciones(ruta)] || null; }
+  const quitarVineta = (l) => l.replace(/^\s*[•\-]\s*/, "").trim();
+  function opcionMarcada(tipo, valor, opcion) {
+    const v = String(valor || "");
+    if (tipo === "area") return v.split(/\r?\n/).some((l) => quitarVineta(l) === opcion);
+    return v.trim() === opcion;
+  }
+  function chipsHTML(c, valor, ruta) {
+    const conf = confOpciones(ruta);
+    if (!conf) return "";
+    const ayuda = conf.ayuda ? `<small class="ayuda" style="display:block;margin-top:4px">💡 ${esc(conf.ayuda)}</small>` : "";
+    if (SOLO_LECTURA || !conf.opciones.length) return ayuda;
+    return `${ayuda}<div class="opciones-titulo">${c.tipo === "area" ? "Toca para agregar o quitar:" : "Toca para elegir:"}</div>
+      <div class="opciones-sci" data-chips="${esc(ruta)}">${conf.opciones.map((o, i) =>
+        `<button type="button" class="chip ${opcionMarcada(c.tipo, valor, o) ? "marcada" : ""}" data-chip="${esc(ruta)}" data-i="${i}" data-tipo="${c.tipo}">${esc(o)}</button>`).join("")}</div>`;
+  }
+  function refrescarChips(ruta) {
+    const caja = document.querySelector(`[data-chips="${CSS.escape(ruta)}"]`);
+    const conf = confOpciones(ruta);
+    if (!caja || !conf) return;
+    const valor = leerRuta(ruta);
+    caja.querySelectorAll(".chip").forEach((b) => b.classList.toggle("marcada", opcionMarcada(b.dataset.tipo, valor, conf.opciones[Number(b.dataset.i)])));
+  }
+  function tocarChip(b) {
+    const ruta = b.dataset.chip, conf = confOpciones(ruta);
+    const opcion = conf?.opciones[Number(b.dataset.i)];
+    if (!opcion) return;
+    let valor = String(leerRuta(ruta) || "");
+    if (b.dataset.tipo === "area") {
+      const lineas = valor.split(/\r?\n/);
+      if (lineas.some((l) => quitarVineta(l) === opcion)) valor = lineas.filter((l) => quitarVineta(l) !== opcion).join("\n");
+      else valor = (valor.trim() ? valor.replace(/\s+$/, "") + "\n" : "") + "• " + opcion;
+    } else {
+      valor = valor.trim() === opcion ? "" : opcion;
+    }
+    asignarRuta(ruta, valor);
+    const control = document.querySelector(`[data-ruta="${CSS.escape(ruta)}"]`);
+    if (control) control.value = valor;
+    refrescarChips(ruta);
+    cambio();
+  }
+
   function controlSimple(c, valor, ruta) {
     const dis = SOLO_LECTURA ? "disabled" : "";
     const attrs = `data-ruta="${esc(ruta)}" ${dis}`;
     const lista = c.catalogo ? `list="dl-${c.catalogo}" data-catalogo="${c.catalogo}"` : "";
     switch (c.tipo) {
-      case "area": return `<textarea ${attrs}>${esc(valor)}</textarea>`;
+      case "area": return `<textarea ${attrs}>${esc(valor)}</textarea>${chipsHTML(c, valor, ruta)}`;
       case "ubicacion": return controlUbicacion(valor, ruta);
       case "numero": return `<input type="number" inputmode="numeric" ${attrs} value="${esc(valor)}">`;
       case "fechahora": return `<div style="display:flex;gap:6px"><input type="datetime-local" ${attrs} data-tipo="fechahora" value="${esc(aLocalInput(valor))}">${SOLO_LECTURA ? "" : `<button type="button" class="btn btn-borde btn-chico" data-ahora="${esc(ruta)}" title="Poner fecha y hora actual">Ahora</button>`}</div>`;
       case "seleccion": return `<select ${attrs}><option value="">— Elegir —</option>${(c.opciones || []).map((o) => `<option ${o === valor ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
-      default: return `<input type="text" ${attrs} ${lista} value="${esc(valor)}" autocomplete="off">`;
+      default: return `<input type="text" ${attrs} ${lista} value="${esc(valor)}" autocomplete="off">${chipsHTML(c, valor, ruta)}`;
     }
   }
 
-  // ------------------------------------------------------------------ ubicación (GPS / búsqueda / Google Maps)
+  // ------------------------------------------------------------------ ubicación: mapa interactivo
+  // Un toque en el mapa pone (o mueve) el pin; doble toque sobre el pin lo quita.
+  // Un solo pin por pregunta. También: GPS del celular y buscador.
+  const CENTROS = {
+    Tijuana: [32.5149, -117.0382], Mexicali: [32.6245, -115.4523], Ensenada: [31.8667, -116.5964], Tecate: [32.5672, -116.6251],
+    "Playas de Rosarito": [32.3614, -117.0553], "San Quintín": [30.5606, -115.9386], "San Felipe": [31.0252, -114.8407],
+  };
+  const MAPAS = {}; // ruta -> { mapa, marcador, pendiente, ultimo }
+  const TEXTO_AUTOMATICO = new Set(); // descripciones que llenó el sistema (se actualizan si mueven el pin)
   function normalizarUbic(v) {
     if (!v) return { texto: "" };
     if (typeof v === "string") return { texto: v };
@@ -99,26 +151,28 @@
   function tienePunto(u) { return Number.isFinite(u.lat) && Number.isFinite(u.lng); }
   function urlGoogle(u) { return `https://www.google.com/maps/search/?api=1&query=${u.lat},${u.lng}`; }
 
+  function infoUbic(u) {
+    if (!tienePunto(u)) return SOLO_LECTURA ? "Sin punto marcado" : "👆 Toca el mapa para poner el pin · toca dos veces el pin para quitarlo";
+    const origen = u.origen === "gps" ? ` · GPS${u.precision ? " ±" + u.precision + " m" : ""}` : u.origen === "mapa" ? " · marcado en el mapa" : " · búsqueda";
+    return `📌 ${u.lat.toFixed(6)}, ${u.lng.toFixed(6)}${origen} · <a href="${urlGoogle(u)}" target="_blank" rel="noopener">Abrir en Google Maps</a>`;
+  }
+
   function controlUbicacion(valor, ruta) {
     const u = normalizarUbic(valor);
     const r = esc(ruta);
-    const punto = tienePunto(u);
-    const mapa = punto
-      ? `<iframe class="ubic-mapa" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${u.lat},${u.lng}&z=17&output=embed" title="Mapa"></iframe>
-         <div class="ubic-coords">📌 ${u.lat.toFixed(6)}, ${u.lng.toFixed(6)}${u.origen === "gps" ? ` · GPS${u.precision ? " ±" + u.precision + " m" : ""}` : " · búsqueda"}
-           · <a href="${urlGoogle(u)}" target="_blank" rel="noopener">Abrir en Google Maps</a></div>`
-      : "";
-    if (SOLO_LECTURA) return `<div class="ubic"><div>${esc(u.texto || (punto ? "" : "—"))}</div>${mapa}</div>`;
+    const mapa = `<div class="ubic-mapa" data-mapa="${r}"><div class="ubic-cargando">Cargando mapa…</div></div>
+      <div class="ubic-coords" data-ubic-info="${r}">${infoUbic(u)}</div>`;
+    if (SOLO_LECTURA) return `<div class="ubic"><div>${esc(u.texto || "—")}</div>${mapa}</div>`;
     return `<div class="ubic">
       <input type="text" data-ruta="${r}.texto" value="${esc(u.texto || "")}" placeholder="Descripción: calle, cruce, referencia…" autocomplete="off">
       <div class="ubic-botones">
         <button type="button" class="btn btn-oscuro btn-chico" data-ubic-gps="${r}">📍 Usar mi ubicación</button>
-        <button type="button" class="btn btn-borde btn-chico" data-ubic-abrir="${r}">🔎 Buscar en el mapa</button>
-        ${punto ? `<button type="button" class="btn btn-peligro btn-chico" data-ubic-quitar="${r}">Quitar punto</button>` : ""}
+        <button type="button" class="btn btn-borde btn-chico" data-ubic-abrir="${r}">🔎 Buscar lugar</button>
+        <button type="button" class="btn btn-peligro btn-chico ${tienePunto(u) ? "" : "oculto"}" data-ubic-quitar="${r}">Quitar pin</button>
       </div>
       <div class="ubic-busqueda oculto" data-ubic-caja="${r}">
         <div style="display:flex;gap:6px">
-          <input type="search" data-ubic-q="${r}" placeholder="Dirección, lugar, o pega un enlace de Google Maps" autocomplete="off">
+          <input type="search" data-ubic-q="${r}" placeholder="Dirección, lugar, coordenadas o enlace de Google Maps" autocomplete="off">
           <button type="button" class="btn btn-rojo btn-chico" data-ubic-buscar="${r}">Buscar</button>
         </div>
         <ul class="ubic-resultados" data-ubic-res="${r}"></ul>
@@ -127,13 +181,124 @@
     </div>`;
   }
 
-  function guardarPunto(ruta, punto, textoSugerido) {
+  function iconoPin() {
+    return L.divIcon({
+      className: "pin-sci",
+      html: `<svg width="34" height="46" viewBox="0 0 34 46" aria-hidden="true"><path d="M17 0C7.6 0 0 7.6 0 17c0 12.8 17 29 17 29s17-16.2 17-29C34 7.6 26.4 0 17 0z" fill="#c8102e"/><circle cx="17" cy="17" r="7" fill="#fff"/></svg>`,
+      iconSize: [34, 46], iconAnchor: [17, 46],
+    });
+  }
+
+  // Centro del mapa cuando todavía no hay pin: otro pin ya puesto en este
+  // formulario, las coordenadas del incidente o el centro de la delegación.
+  function centroInicial() {
+    for (const k in MAPAS) { const m = MAPAS[k].marcador; if (m) { const p = m.getLatLng(); return [[p.lat, p.lng], 15]; } }
+    const c = INFO.incidente.coordenadas;
+    if (c && Number.isFinite(c.lat) && Number.isFinite(c.lng)) return [[c.lat, c.lng], 15];
+    return [CENTROS[INFO.incidente.delegacion] || CENTROS.Tijuana, 13];
+  }
+
+  let observadorMapas = null;
+  function iniciarMapas() {
+    const cajas = document.querySelectorAll("[data-mapa]");
+    if (!cajas.length) return;
+    if (!window.L) {
+      cajas.forEach((el) => { el.innerHTML = `<div class="ubic-cargando">No se pudo cargar el mapa (revisa tu conexión). Puedes usar "Usar mi ubicación" o "Buscar lugar".</div>`; });
+      return;
+    }
+    if (observadorMapas) observadorMapas.disconnect();
+    // Los mapas se crean cuando aparecen en pantalla (más rápido si hay muchos)
+    observadorMapas = "IntersectionObserver" in window
+      ? new IntersectionObserver((entradas) => entradas.forEach((en) => { if (en.isIntersecting) { observadorMapas.unobserve(en.target); crearMapa(en.target); } }), { rootMargin: "300px" })
+      : null;
+    cajas.forEach((el) => (observadorMapas ? observadorMapas.observe(el) : crearMapa(el)));
+  }
+
+  function crearMapa(el) {
+    const ruta = el.dataset.mapa;
+    if (MAPAS[ruta] || !el.isConnected) return;
+    el.innerHTML = "";
+    const u = normalizarUbic(leerRuta(ruta));
+    const [centro, zoom] = tienePunto(u) ? [[u.lat, u.lng], 17] : centroInicial();
+    const mapa = L.map(el, { doubleClickZoom: false, scrollWheelZoom: false }).setView(centro, zoom);
+    const calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" });
+    const satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
+    calles.addTo(mapa);
+    L.control.layers({ "Calles": calles, "Satélite": satelite }, null, { position: "topright" }).addTo(mapa);
+    // La rueda del mouse solo hace zoom después de dar clic en el mapa (para no atorar la página)
+    mapa.on("focus", () => mapa.scrollWheelZoom.enable());
+    mapa.on("blur", () => mapa.scrollWheelZoom.disable());
+    const reg = { mapa, marcador: null, pendiente: null, ultimo: null };
+    MAPAS[ruta] = reg;
+    if (tienePunto(u)) reg.marcador = L.marker([u.lat, u.lng], { icon: iconoPin(), interactive: false }).addTo(mapa);
+    if (!SOLO_LECTURA) mapa.on("click", (e) => tocarMapa(ruta, e));
+  }
+
+  function tocarMapa(ruta, e) {
+    const reg = MAPAS[ruta];
+    const ahora = Date.now();
+    const p = e.containerPoint;
+    // ¿Segundo toque rápido en el mismo lugar? = doble toque
+    if (reg.ultimo && ahora - reg.ultimo.t < 420 && p.distanceTo(reg.ultimo.p) < 40) {
+      clearTimeout(reg.pendiente);
+      reg.ultimo = null;
+      if (reg.marcador && reg.mapa.latLngToContainerPoint(reg.marcador.getLatLng()).distanceTo(p) < 60) quitarPunto(ruta);
+      return;
+    }
+    reg.ultimo = { t: ahora, p };
+    clearTimeout(reg.pendiente);
+    reg.pendiente = setTimeout(() => {
+      fijarPunto(ruta, { lat: e.latlng.lat, lng: e.latlng.lng, origen: "mapa" }, true, false);
+    }, 330);
+  }
+
+  // Guarda el punto, mueve el pin y actualiza la información sin redibujar la página
+  async function fijarPunto(ruta, punto, buscarDireccion = true, centrar = true, textoSugerido = "") {
     const actual = normalizarUbic(leerRuta(ruta));
-    const nuevo = { ...actual, ...punto };
-    if (textoSugerido && !String(actual.texto || "").trim()) nuevo.texto = textoSugerido;
+    const nuevo = { texto: actual.texto || "", lat: Math.round(punto.lat * 1e6) / 1e6, lng: Math.round(punto.lng * 1e6) / 1e6, origen: punto.origen };
+    if (punto.precision) nuevo.precision = punto.precision;
     asignarRuta(ruta, nuevo);
-    pintarConservandoScroll();
+    const reg = MAPAS[ruta];
+    if (reg) {
+      if (reg.marcador) reg.marcador.setLatLng([nuevo.lat, nuevo.lng]);
+      else reg.marcador = L.marker([nuevo.lat, nuevo.lng], { icon: iconoPin(), interactive: false }).addTo(reg.mapa);
+      if (centrar) reg.mapa.setView([nuevo.lat, nuevo.lng], Math.max(reg.mapa.getZoom(), 17));
+    }
+    actualizarInfoUbic(ruta);
     cambio();
+    // Si no han escrito descripción (o la puso el sistema), se llena con la dirección aproximada
+    if (!String(nuevo.texto).trim() || TEXTO_AUTOMATICO.has(ruta)) {
+      const dir = textoSugerido || (buscarDireccion ? await direccionDe(nuevo.lat, nuevo.lng) : "");
+      const vigente = normalizarUbic(leerRuta(ruta));
+      if (dir && (!String(vigente.texto || "").trim() || TEXTO_AUTOMATICO.has(ruta)) && vigente.lat === nuevo.lat) {
+        TEXTO_AUTOMATICO.add(ruta);
+        asignarRuta(ruta + ".texto", dir);
+        const inp = document.querySelector(`[data-ruta="${CSS.escape(ruta + ".texto")}"]`);
+        if (inp) inp.value = dir;
+        cambio();
+      }
+    }
+  }
+
+  function quitarPunto(ruta) {
+    const u = normalizarUbic(leerRuta(ruta));
+    asignarRuta(ruta, { texto: u.texto || "" });
+    const reg = MAPAS[ruta];
+    if (reg && reg.marcador) { reg.mapa.removeLayer(reg.marcador); reg.marcador = null; }
+    actualizarInfoUbic(ruta);
+    cambio();
+  }
+
+  function actualizarInfoUbic(ruta) {
+    const u = normalizarUbic(leerRuta(ruta));
+    const info = document.querySelector(`[data-ubic-info="${CSS.escape(ruta)}"]`);
+    if (info) info.innerHTML = infoUbic(u);
+    document.querySelector(`[data-ubic-quitar="${CSS.escape(ruta)}"]`)?.classList.toggle("oculto", !tienePunto(u));
+  }
+
+  function destruirMapas() {
+    if (observadorMapas) observadorMapas.disconnect();
+    for (const k in MAPAS) { try { MAPAS[k].mapa.remove(); } catch {} delete MAPAS[k]; }
   }
 
   async function direccionDe(lat, lng) {
@@ -152,8 +317,9 @@
     boton.disabled = true; boton.textContent = "Obteniendo ubicación…";
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const lat = pos.coords.latitude, lng = pos.coords.longitude;
-      const dir = await direccionDe(lat, lng);
-      guardarPunto(ruta, { lat, lng, precision: Math.round(pos.coords.accuracy || 0), origen: "gps" }, dir);
+      boton.disabled = false; boton.textContent = txt;
+      crearMapaSiFalta(ruta);
+      fijarPunto(ruta, { lat, lng, precision: Math.round(pos.coords.accuracy || 0), origen: "gps" });
       SCI.aviso(pos.coords.accuracy > 100 ? "Ubicación tomada, pero con poca precisión. Si puedes, sal a cielo abierto y vuelve a intentarlo." : "Ubicación marcada.");
     }, (err) => {
       boton.disabled = false; boton.textContent = txt;
@@ -175,7 +341,7 @@
     const lista = document.querySelector(`[data-ubic-res="${CSS.escape(ruta)}"]`);
     if (!q) return;
     const c = coordenadasEnTexto(q);
-    if (c) { guardarPunto(ruta, { ...c, origen: "busqueda" }, await direccionDe(c.lat, c.lng)); return; }
+    if (c) { crearMapaSiFalta(ruta); fijarPunto(ruta, { ...c, origen: "busqueda" }); lista.innerHTML = ""; return; }
     if (/goo\.gl|maps\.app/.test(q)) { lista.innerHTML = `<li class="ayuda">Los enlaces cortos de Google Maps no traen las coordenadas. En Google Maps mantén presionado el punto, copia los números (ej. 32.5149, -117.0382) y pégalos aquí.</li>`; return; }
     lista.innerHTML = `<li class="ayuda">Buscando…</li>`;
     try {
@@ -190,6 +356,10 @@
     } catch { lista.innerHTML = `<li class="ayuda">Sin conexión para buscar. Puedes usar tu GPS o escribir la descripción.</li>`; }
   }
   const UBIC_RESULTADOS = {};
+  function crearMapaSiFalta(ruta) {
+    const el = document.querySelector(`[data-mapa="${CSS.escape(ruta)}"]`);
+    if (el && window.L && !MAPAS[ruta]) crearMapa(el);
+  }
 
   function campoHTML(c) {
     const ancho = c.ancho === "medio" ? "f-medio" : c.ancho === "tercio" ? "f-tercio" : "f-completo";
@@ -249,6 +419,7 @@
   function pintar() {
     const a = INFO.asignacion;
     const i = INFO.incidente;
+    destruirMapas();
     $("cuerpo").innerHTML = `
       ${SOLO_LECTURA ? `<div class="cinta-lectura">${i.estado !== "activo" ? "🔒 Este reporte ya fue cerrado. Solo puedes consultarlo." : "✅ Ya marcaste esta sección como terminada. Si necesitas corregir algo, pide a la administración que la reabra."}</div>` : ""}
       <div class="form-titulo">
@@ -259,6 +430,7 @@
       <form class="form-bloque" id="formSCI" onsubmit="return false">${F.campos.map(campoHTML).join("")}</form>
       <datalist id="dl-hospitales"></datalist><datalist id="dl-unidades"></datalist><datalist id="dl-personal"></datalist><datalist id="dl-canales"></datalist>`;
     activarFirmas();
+    iniciarMapas();
   }
 
   // ------------------------------------------------------------------ edición
@@ -294,6 +466,8 @@
     if (el.dataset.ruta) {
       asignarRuta(el.dataset.ruta, el.dataset.tipo === "fechahora" ? desdeLocalInput(el.value) : el.value);
       cambio();
+      refrescarChips(el.dataset.ruta);
+      if (el.dataset.ruta.endsWith(".texto")) TEXTO_AUTOMATICO.delete(el.dataset.ruta.slice(0, -6)); // ya lo escribió la persona
       if (el.dataset.catalogo && el.value.length >= 2) sugerir(el.dataset.catalogo, el.value);
     }
   });
@@ -319,11 +493,8 @@
       return;
     }
     if (b.dataset.ubicBuscar) { buscarLugar(b.dataset.ubicBuscar); return; }
-    if (b.dataset.ubicQuitar) {
-      const u = normalizarUbic(leerRuta(b.dataset.ubicQuitar));
-      asignarRuta(b.dataset.ubicQuitar, { texto: u.texto || "" });
-      pintarConservandoScroll(); cambio(); return;
-    }
+    if (b.dataset.ubicQuitar) { quitarPunto(b.dataset.ubicQuitar); return; }
+    if (b.dataset.chip) { tocarChip(b); return; }
     if (b.dataset.ahora) {
       asignarRuta(b.dataset.ahora, new Date().toISOString());
       b.previousElementSibling.value = aLocalInput(new Date());
@@ -360,7 +531,13 @@
     const li = e.target.closest("li[data-ubic-elegir]");
     if (!li || SOLO_LECTURA) return;
     const x = (UBIC_RESULTADOS[li.dataset.ubicElegir] || [])[Number(li.dataset.i)];
-    if (x) guardarPunto(li.dataset.ubicElegir, { lat: Number(x.lat), lng: Number(x.lon), origen: "busqueda" }, x.display_name.split(",").slice(0, 3).join(","));
+    if (x) {
+      const ruta = li.dataset.ubicElegir;
+      crearMapaSiFalta(ruta);
+      fijarPunto(ruta, { lat: Number(x.lat), lng: Number(x.lon), origen: "busqueda" }, false, true, x.display_name.split(",").slice(0, 3).join(","));
+      li.closest("ul").innerHTML = "";
+      document.querySelector(`[data-ubic-caja="${CSS.escape(ruta)}"]`)?.classList.add("oculto");
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.ubicQ) { e.preventDefault(); buscarLugar(e.target.dataset.ubicQ); }

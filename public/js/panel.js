@@ -36,7 +36,8 @@
     pintarSeccionesCrear();
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
-    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion"].includes(inicial) ? inicial : "activos");
+    $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
+    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion"].includes(inicial) ? inicial : "activos");
   }
 
   async function actualizarContadores() {
@@ -57,6 +58,7 @@
     if (v === "historico") cargarHistorico();
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
+    if (v === "configuracion") cargarConfiguracion();
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
   $("btnSalir").addEventListener("click", async () => { try { await SCI.api("/api/auth/logout", { method: "POST" }); } catch {} SCI.salir(); });
@@ -431,6 +433,119 @@
         : `<tr><td class="vacio">Aún no se ha sincronizado nada desde SQL Server. Sigue los pasos de <b>integracion/sqlserver/LEEME.md</b>.</td></tr>`;
     } catch (e) { $("tablaCatalogos").innerHTML = `<tr><td>${esc(e.message)}</td></tr>`; }
   }
+
+  // ------------------------------------------------------------------ configuración de formularios SCI
+  let CFG = [];            // preguntas con sus opciones (como están en el servidor)
+  const CFG_EDIT = {};     // cambios sin guardar por clave
+  async function cargarConfiguracion() {
+    try {
+      CFG = await SCI.api("/api/admin/config-formularios");
+      pintarConfiguracion();
+    } catch (e) { $("cfgLista").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+  }
+  function estadoCfg(clave) {
+    if (!CFG_EDIT[clave]) {
+      const c = CFG.find((x) => x.clave === clave);
+      CFG_EDIT[clave] = { opciones: [...(c.opciones || [])], ayuda: c.ayuda || "", sucio: false };
+    }
+    return CFG_EDIT[clave];
+  }
+  function tarjetaCfg(c) {
+    const e = estadoCfg(c.clave);
+    const k = esc(c.clave);
+    return `
+      <article class="cfg-tarjeta ${e.sucio ? "sucia" : ""}" data-clave="${k}">
+        <div class="cfg-cab">
+          <div><span class="codigo">${c.formulario}</span> <b>${esc(c.etiqueta)}</b>
+            <div class="ayuda">${c.tipo === "area" ? "Respuesta de varias líneas: al tocar una opción se agrega como renglón" : "Respuesta corta: al tocar una opción se pone como respuesta"}${c.enTabla ? " · columna de tabla" : ""}</div></div>
+          <span class="etiqueta ${e.opciones.length ? "e-terminado" : "e-pendiente"}">${e.opciones.length} opción(es)</span>
+        </div>
+        <ol class="cfg-opciones">
+          ${e.opciones.map((o, i) => `
+            <li>
+              <input type="text" value="${esc(o)}" data-cfg-op="${i}" maxlength="500">
+              <button type="button" class="btn btn-borde btn-chico" data-cfg-subir="${i}" ${i === 0 ? "disabled" : ""} title="Subir">↑</button>
+              <button type="button" class="btn btn-borde btn-chico" data-cfg-bajar="${i}" ${i === e.opciones.length - 1 ? "disabled" : ""} title="Bajar">↓</button>
+              <button type="button" class="btn btn-peligro btn-chico" data-cfg-quitar="${i}" title="Quitar">✕</button>
+            </li>`).join("")}
+        </ol>
+        <div class="cfg-agregar">
+          <input type="text" data-cfg-nueva placeholder="Escribe una opción nueva y presiona Agregar" maxlength="500">
+          <button type="button" class="btn btn-oscuro btn-chico" data-cfg-agregar>+ Agregar</button>
+        </div>
+        <label class="campo" style="margin:10px 0 0"><span style="font-weight:600;font-size:.8rem">Instrucción para quien llena (opcional)</span>
+          <input type="text" data-cfg-ayuda value="${esc(e.ayuda)}" maxlength="300" placeholder="Ej. Elige todas las que apliquen y agrega detalles"></label>
+        <div class="cfg-pie">
+          <small class="ayuda">${c.actualizado ? `Última edición: ${esc(c.actualizadoPor)} · ${SCI.fecha(c.actualizado)}` : "Sin configurar"}</small>
+          ${e.sucio ? `<button type="button" class="btn btn-borde btn-chico" data-cfg-descartar>Descartar</button>` : ""}
+          <button type="button" class="btn btn-rojo btn-chico" data-cfg-guardar ${e.sucio ? "" : "disabled"}>${e.sucio ? "Guardar cambios" : "Guardado"}</button>
+        </div>
+      </article>`;
+  }
+  function pintarConfiguracion() {
+    const form = $("cfgForm").value, q = $("cfgBuscar").value.trim().toLowerCase(), solo = $("cfgSolo").value;
+    const sinAcentos = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const lista = CFG.filter((c) => (!form || c.formulario === form)
+      && (!q || sinAcentos(c.etiqueta + " " + c.tituloFormulario).includes(sinAcentos(q)))
+      && (!solo || (solo === "con" ? estadoCfg(c.clave).opciones.length : !estadoCfg(c.clave).opciones.length)));
+    let html = "", ultimo = "";
+    for (const c of lista) {
+      if (c.formulario !== ultimo) { html += `<h3 class="cfg-grupo">${c.formulario} — ${esc(c.tituloFormulario)}</h3>`; ultimo = c.formulario; }
+      html += tarjetaCfg(c);
+    }
+    $("cfgLista").innerHTML = html || `<div class="vacio">No hay preguntas con ese filtro.</div>`;
+  }
+  function repintarTarjeta(clave) {
+    const el = document.querySelector(`.cfg-tarjeta[data-clave="${CSS.escape(clave)}"]`);
+    const c = CFG.find((x) => x.clave === clave);
+    if (el && c) el.outerHTML = tarjetaCfg(c);
+  }
+  ["cfgForm", "cfgSolo"].forEach((id) => $(id).addEventListener("change", pintarConfiguracion));
+  $("cfgBuscar").addEventListener("input", conPausa(pintarConfiguracion));
+  $("cfgLista").addEventListener("input", (ev) => {
+    const t = ev.target, card = t.closest(".cfg-tarjeta");
+    if (!card) return;
+    const e = estadoCfg(card.dataset.clave);
+    if (t.dataset.cfgOp !== undefined) { e.opciones[Number(t.dataset.cfgOp)] = t.value; }
+    else if (t.dataset.cfgAyuda !== undefined) { e.ayuda = t.value; }
+    else return;
+    if (!e.sucio) { e.sucio = true; card.classList.add("sucia"); const g = card.querySelector("[data-cfg-guardar]"); g.disabled = false; g.textContent = "Guardar cambios"; }
+  });
+  $("cfgLista").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target.dataset.cfgNueva !== undefined) { ev.preventDefault(); ev.target.closest(".cfg-tarjeta").querySelector("[data-cfg-agregar]").click(); }
+  });
+  $("cfgLista").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button");
+    const card = b?.closest(".cfg-tarjeta");
+    if (!b || !card) return;
+    const clave = card.dataset.clave;
+    const e = estadoCfg(clave);
+    const marcar = () => { e.sucio = true; repintarTarjeta(clave); };
+    if (b.dataset.cfgAgregar !== undefined) {
+      const inp = card.querySelector("[data-cfg-nueva]");
+      const v = inp.value.trim();
+      if (!v) { inp.focus(); return; }
+      if (e.opciones.some((o) => o.toLowerCase() === v.toLowerCase())) { SCI.aviso("Esa opción ya está en la lista."); return; }
+      e.opciones.push(v); marcar();
+      document.querySelector(`.cfg-tarjeta[data-clave="${CSS.escape(clave)}"] [data-cfg-nueva]`)?.focus();
+    }
+    if (b.dataset.cfgQuitar !== undefined) { e.opciones.splice(Number(b.dataset.cfgQuitar), 1); marcar(); }
+    if (b.dataset.cfgSubir !== undefined) { const i = Number(b.dataset.cfgSubir); [e.opciones[i - 1], e.opciones[i]] = [e.opciones[i], e.opciones[i - 1]]; marcar(); }
+    if (b.dataset.cfgBajar !== undefined) { const i = Number(b.dataset.cfgBajar); [e.opciones[i + 1], e.opciones[i]] = [e.opciones[i], e.opciones[i + 1]]; marcar(); }
+    if (b.dataset.cfgDescartar !== undefined) { delete CFG_EDIT[clave]; repintarTarjeta(clave); }
+    if (b.dataset.cfgGuardar !== undefined) {
+      b.disabled = true; b.textContent = "Guardando…";
+      try {
+        const r = await SCI.api(`/api/admin/config-formularios/${encodeURIComponent(clave)}`, { method: "PUT", body: { opciones: e.opciones, ayuda: e.ayuda } });
+        const c = CFG.find((x) => x.clave === clave);
+        Object.assign(c, { opciones: r.opciones, ayuda: r.ayuda, actualizado: new Date(), actualizadoPor: YO.nombre });
+        delete CFG_EDIT[clave];
+        repintarTarjeta(clave);
+        SCI.aviso("Opciones guardadas.");
+      } catch (ex) { SCI.aviso(ex.message); b.disabled = false; b.textContent = "Guardar cambios"; }
+    }
+  });
+  window.addEventListener("beforeunload", (ev) => { if (Object.values(CFG_EDIT).some((e) => e.sucio)) { ev.preventDefault(); ev.returnValue = ""; } });
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;

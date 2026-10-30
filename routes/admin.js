@@ -5,8 +5,9 @@ const Incidente = require("../models/Incidente");
 const Usuario = require("../models/Usuario");
 const Sesion = require("../models/Sesion");
 const Catalogo = require("../models/Catalogo");
+const OpcionesCampo = require("../models/OpcionesCampo");
 const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/auth");
-const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario } = require("../config/formularios");
+const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, camposConfigurables } = require("../config/formularios");
 const { tokenAleatorio, prefijoDelegacion } = require("../utils/seguridad");
 const { generarWordIncidente } = require("../utils/wordSci");
 
@@ -337,6 +338,37 @@ router.get("/catalogos", async (req, res, next) => {
   try {
     const r = await Catalogo.aggregate([{ $group: { _id: "$tipo", n: { $sum: 1 }, ultima: { $max: "$updatedAt" } } }, { $sort: { _id: 1 } }]);
     res.json(r);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- configuración de formularios SCI
+// Listas de opciones por pregunta. Todos las pueden ver; solo el admin las edita.
+router.get("/config-formularios", async (req, res, next) => {
+  try {
+    const guardadas = await OpcionesCampo.find().lean();
+    const porClave = Object.fromEntries(guardadas.map((g) => [g.clave, g]));
+    res.json(camposConfigurables().map((c) => ({
+      ...c,
+      opciones: porClave[c.clave]?.opciones || [],
+      ayuda: porClave[c.clave]?.ayuda || "",
+      actualizado: porClave[c.clave]?.updatedAt || null,
+      actualizadoPor: porClave[c.clave]?.actualizadoPor || "",
+    })));
+  } catch (err) { next(err); }
+});
+
+router.put("/config-formularios/:clave", soloAdmin, async (req, res, next) => {
+  try {
+    const clave = String(req.params.clave);
+    if (!camposConfigurables().some((c) => c.clave === clave)) return res.status(404).json({ error: "Esa pregunta no existe." });
+    const vistas = new Set();
+    const opciones = (Array.isArray(req.body.opciones) ? req.body.opciones : [])
+      .map((o) => String(o || "").trim().slice(0, 500))
+      .filter((o) => o && !vistas.has(o.toLowerCase()) && vistas.add(o.toLowerCase()))
+      .slice(0, 100);
+    const ayuda = String(req.body.ayuda || "").trim().slice(0, 300);
+    await OpcionesCampo.updateOne({ clave }, { $set: { opciones, ayuda, actualizadoPor: req.usuario.nombre } }, { upsert: true });
+    res.json({ ok: true, opciones, ayuda });
   } catch (err) { next(err); }
 });
 
