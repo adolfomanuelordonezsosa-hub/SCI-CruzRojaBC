@@ -222,6 +222,9 @@
     const u = normalizarUbic(leerRuta(ruta));
     const [centro, zoom] = tienePunto(u) ? [[u.lat, u.lng], 17] : centroInicial();
     const mapa = L.map(el, { doubleClickZoom: false, scrollWheelZoom: false }).setView(centro, zoom);
+    // Crédito obligatorio de los mapas, pero como texto chiquito y SIN enlaces
+    // (para que nadie salga del formulario por tocarlo por error)
+    mapa.attributionControl.setPrefix(false);
     const opc = { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", crossOrigin: true };
     const calles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { ...opc, attribution: "© OpenStreetMap" });
     const calles2 = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", { ...opc, attribution: "© Esri" });
