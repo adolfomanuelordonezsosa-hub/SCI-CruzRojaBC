@@ -690,3 +690,33 @@ html.con-intro #barraLogo { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .login-caja, .bienvenida * { animation: none !important; }
 }
+
+/* ---- Cambio de sección: corto pero notable ---- */
+.vista.entrando { animation: entrarMenu .45s cubic-bezier(.2, .8, .2, 1) both; }
+.vista.entrando-sec { animation: entrarSec .4s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes entrarMenu { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes entrarSec { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.menu-tarjeta.tocada .menu-icono { animation: iconoPop .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes iconoPop { 0% { transform: scale(1); } 35% { transform: scale(1.18) rotate(-6deg); } 70% { transform: scale(.95) rotate(2deg); } 100% { transform: none; } }
+.menu-secundario .btn.tocada { animation: botonPulso .45s ease; }
+@keyframes botonPulso { 0% { box-shadow: 0 0 0 0 rgba(47, 127, 224, .45); } 100% { box-shadow: 0 0 0 10px rgba(47, 127, 224, 0); } }
+.menu-secundario .btn.activa { background: var(--g-azul); color: #fff; border-color: transparent; }
+
+/* ---- Cerrar sesión ---- */
+.salida { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 6px; }
+.salida::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 45%, #ffffff 0%, #fff6f4 45%, #eef4ff 100%); opacity: 0; transition: opacity .45s ease; }
+.salida.activa::before { opacity: 1; }
+.salida-cruz { position: relative; width: 96px; height: 96px; transition: transform .7s cubic-bezier(.65, 0, .25, 1); }
+.salida-cruz i { position: absolute; background: var(--g-rojo); border-radius: 4px; box-shadow: 0 10px 26px rgba(232, 40, 63, .30); }
+.salida-cruz .v { left: 32px; width: 32px; top: 0; height: 96px; }
+.salida-cruz .h { top: 32px; height: 32px; left: 0; width: 96px; }
+.salida-texto { margin: 18px 0 0; font-size: 1.35rem; font-weight: 800; color: var(--tinta); opacity: 0; transform: translateY(8px); }
+.salida-sub { transform: translateY(8px); }
+.salida.activa .salida-texto { animation: aparecer .45s .55s ease forwards; }
+.salida.activa .salida-sub { animation: aparecer .45s .7s ease forwards; }
+.salida.activa .salida-cruz { animation: salidaFin .5s 1.25s ease forwards; }
+@keyframes salidaFin { to { opacity: 0; transform: scale(.6); } }
+/* El inicio de sesión aparece suave después de salir */
+html.con-salida body::after { content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none; background: radial-gradient(circle at 50% 45%, #ffffff 0%, #fff6f4 45%, #eef4ff 100%); animation: desvanecer .7s .05s ease forwards; }
+@keyframes desvanecer { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .vista.entrando, .vista.entrando-sec, .menu-tarjeta.tocada .menu-icono, html.con-salida body::after { animation: none !important; } html.con-salida body::after { display: none; } }

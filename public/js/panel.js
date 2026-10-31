@@ -107,8 +107,20 @@
   });
 
   // ------------------------------------------------------------------ navegación
+  let VISTA_ACTUAL = null;
+  const VISTAS_MENU = ["crear", "activos", "historico"]; // tarjetas grandes; las demás son botones del menú secundario
   function mostrarVista(v) {
     document.querySelectorAll(".vista").forEach((el) => el.classList.toggle("oculto", el.id !== "vista-" + v));
+    // Animación corta al cambiar de sección (no en la primera carga)
+    const sec = $("vista-" + v);
+    if (sec && VISTA_ACTUAL !== null && VISTA_ACTUAL !== v) {
+      sec.classList.remove("entrando", "entrando-sec");
+      void sec.offsetWidth; // reinicia la animación
+      sec.classList.add(VISTAS_MENU.includes(v) ? "entrando" : "entrando-sec");
+      const boton = document.querySelector(`[data-vista="${v}"]`);
+      if (boton) { boton.classList.remove("tocada"); void boton.offsetWidth; boton.classList.add("tocada"); }
+    }
+    VISTA_ACTUAL = v;
     document.querySelectorAll("[data-vista]").forEach((el) => el.classList.toggle("activa", el.dataset.vista === v));
     history.replaceState(null, "", "#" + v);
     clearInterval(refrescoActivos);
@@ -123,7 +135,25 @@
     else OrgSCI.cerrarPanel();
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
-  $("btnSalir").addEventListener("click", async () => { try { await SCI.api("/api/auth/logout", { method: "POST" }); } catch {} SCI.salir(); });
+  // Cerrar sesión: el logo regresa al centro, se despide y se va al inicio de sesión
+  $("btnSalir").addEventListener("click", async () => {
+    const cerrar = SCI.api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { await cerrar; SCI.salir(); return; }
+    const logo = $("barraLogo").getBoundingClientRect();
+    const capa = document.createElement("div");
+    capa.className = "salida";
+    capa.innerHTML = `<div class="salida-cruz"><i class="v"></i><i class="h"></i></div><p class="salida-texto">Hasta pronto${YO.nombre ? ", " + esc(YO.nombre.split(" ")[0]) : ""}</p><p class="intro-sub salida-sub">Sesión cerrada</p>`;
+    document.body.appendChild(capa);
+    const cruz = capa.querySelector(".salida-cruz");
+    const c = cruz.getBoundingClientRect();
+    cruz.style.transform = `translate(${logo.left + logo.width / 2 - (c.left + c.width / 2)}px, ${logo.top + logo.height / 2 - (c.top + c.height / 2)}px) scale(${logo.width / c.width})`;
+    $("barraLogo").style.opacity = "0";
+    requestAnimationFrame(() => requestAnimationFrame(() => { capa.classList.add("activa"); cruz.style.transform = ""; }));
+    try { sessionStorage.setItem("sci_salida", "1"); } catch { /* sin almacenamiento */ }
+    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+    await Promise.all([Promise.race([cerrar, espera(2500)]), espera(1700)]); // no se queda esperando si el servidor tarda
+    SCI.salir();
+  });
 
   document.addEventListener("click", (e) => {
     const id = e.target.closest("[data-cerrar]")?.dataset.cerrar;

@@ -6,6 +6,10 @@
   <title>Sistema de Comando de Incidentes — Cruz Roja Mexicana BC</title>
   <link rel="icon" href="/img/cruz.png">
   <link rel="stylesheet" href="/css/sci.css">
+  <script>
+    // Viene de cerrar sesión: la pantalla aparece suave desde el fondo de la despedida
+    try { if (sessionStorage.getItem("sci_salida")) { sessionStorage.removeItem("sci_salida"); document.documentElement.classList.add("con-salida"); } } catch (e) {}
+  </script>
 </head>
 <body>
   <main class="login-escena">
