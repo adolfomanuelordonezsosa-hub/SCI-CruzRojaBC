@@ -6,10 +6,19 @@
   <title>Panel — Sistema de Comando de Incidentes</title>
   <link rel="icon" href="/img/cruz.png">
   <link rel="stylesheet" href="/css/sci.css">
+  <script>
+    // Si viene de iniciar sesión, la animación de bienvenida se muestra desde el primer instante (sin parpadeo)
+    try { if (sessionStorage.getItem("sci_bienvenida") && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("con-intro"); } catch (e) {}
+  </script>
 </head>
 <body>
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro-cruz" id="introCruz"><span class="intro-anillo"></span><i class="v"></i><i class="h"></i></div>
+    <p class="intro-texto" id="introTexto">Bienvenido</p>
+    <p class="intro-sub">Sistema de Comando de Incidentes</p>
+  </div>
   <header class="barra">
-    <img src="/img/cruz.png" alt="Cruz Roja Mexicana">
+    <img src="/img/cruz.png" alt="Cruz Roja Mexicana" id="barraLogo">
     <div class="barra-marca"><small>Cruz Roja Mexicana · Baja California</small>
     <h1>SISTEMA DE COMANDO DE INCIDENTES</h1></div>
     <div class="quien"><b id="quienNombre"></b><br><small id="quienRol"></small></div>

@@ -8,14 +8,29 @@
   let refrescoDetalle = null;  // intervalo del modal
   let refrescoActivos = null;
   const ESTADOS = { pendiente: "Pendiente", en_proceso: "En proceso", terminado: "Terminado" };
-  // Justo después de iniciar sesión el menú entra con una animación
-  try {
-    if (sessionStorage.getItem("sci_bienvenida")) {
-      sessionStorage.removeItem("sci_bienvenida");
+  // ------------------------------------------------------------------ bienvenida
+  // Se dibuja la cruz con el saludo; después la cruz se hace chica y vuela
+  // al logo de la barra mientras el fondo se desvanece y entra el menú.
+  (function bienvenida() {
+    let nombre = "";
+    try { nombre = sessionStorage.getItem("sci_bienvenida") || ""; sessionStorage.removeItem("sci_bienvenida"); } catch { /* sin almacenamiento */ }
+    const intro = $("intro");
+    if (!document.documentElement.classList.contains("con-intro")) { intro.remove(); return; }
+    const primer = (YO.nombre || (nombre !== "1" ? nombre : "") || "").split(" ")[0];
+    $("introTexto").textContent = primer ? `Bienvenido, ${primer}` : "Bienvenido";
+    requestAnimationFrame(() => intro.classList.add("activa"));
+    setTimeout(() => {
+      const cruz = $("introCruz"), logo = $("barraLogo");
+      const a = cruz.getBoundingClientRect(), b = logo.getBoundingClientRect();
+      const escala = b.width / a.width;
+      const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
       document.body.classList.add("bienvenida");
-      setTimeout(() => document.body.classList.remove("bienvenida"), 1600);
-    }
-  } catch { /* sin almacenamiento: sin animación */ }
+      intro.classList.add("saliendo");
+      cruz.style.transform = `translate(${dx}px, ${dy}px) scale(${escala})`;
+    }, 2300);
+    setTimeout(() => { document.documentElement.classList.remove("con-intro"); intro.remove(); }, 3150);
+    setTimeout(() => document.body.classList.remove("bienvenida"), 4000);
+  })();
 
   // ------------------------------------------------------------------ arranque
   async function iniciar() {

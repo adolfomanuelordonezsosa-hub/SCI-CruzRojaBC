@@ -37,19 +37,16 @@
   <script>
     if (SCI.token()) location.href = "/panel.html";
 
-    // Animación de inicio de sesión: se dibuja la cruz, aparece el saludo y entra al panel
+    // Al entrar: la pantalla se desvanece al mismo fondo que tiene la
+    // animación de bienvenida del panel, así el cambio de página no parpadea.
     function animacionEntrada(nombre) {
-      const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      try { sessionStorage.setItem("sci_bienvenida", "1"); } catch (e) {}
-      if (reducir) { location.href = "/panel.html"; return; }
+      try { sessionStorage.setItem("sci_bienvenida", nombre || "1"); } catch (e) {}
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { location.href = "/panel.html"; return; }
       const capa = document.createElement("div");
-      capa.className = "intro";
-      capa.innerHTML = `<div class="intro-cruz"><span class="intro-anillo"></span><i class="v"></i><i class="h"></i></div>
-        <p class="intro-texto">Bienvenido${nombre ? ", " + SCI.esc(nombre.split(" ")[0]) : ""}</p>
-        <p class="intro-sub">Sistema de Comando de Incidentes</p>`;
+      capa.className = "intro-fondo";
       document.body.appendChild(capa);
-      requestAnimationFrame(() => capa.classList.add("activa"));
-      setTimeout(() => { location.href = "/panel.html"; }, 1900);
+      requestAnimationFrame(() => requestAnimationFrame(() => capa.classList.add("visible")));
+      setTimeout(() => { location.href = "/panel.html"; }, 380);
     }
 
     // Fondos rotativos: cualquier foto que pongas en public/img/fondos
