@@ -8,6 +8,14 @@
   let refrescoDetalle = null;  // intervalo del modal
   let refrescoActivos = null;
   const ESTADOS = { pendiente: "Pendiente", en_proceso: "En proceso", terminado: "Terminado" };
+  // Justo después de iniciar sesión el menú entra con una animación
+  try {
+    if (sessionStorage.getItem("sci_bienvenida")) {
+      sessionStorage.removeItem("sci_bienvenida");
+      document.body.classList.add("bienvenida");
+      setTimeout(() => document.body.classList.remove("bienvenida"), 1600);
+    }
+  } catch { /* sin almacenamiento: sin animación */ }
 
   // ------------------------------------------------------------------ arranque
   async function iniciar() {
@@ -230,7 +238,7 @@
         <div>
           <div class="inc-meta"><b style="color:var(--rojo)">${esc(i.folio)}</b><span>${esc(i.delegacion)}</span><span>${esc(i.tipo || "")}</span><span>${SCI.fecha(i.inicio)}</span></div>
           <h3>${esc(i.nombre)}</h3>
-          <div class="inc-meta">${i.lugar ? "📍 " + esc(i.lugar) : ""} <span>Creó: ${esc(i.creadoPorNombre || "—")}</span></div>
+          <div class="inc-meta">${i.lugar ? esc(i.lugar) : ""} <span>Creó: ${esc(i.creadoPorNombre || "—")}</span></div>
         </div>
         <div class="inc-lado">
           <div><span class="etiqueta e-${i.estado}">${i.estado === "activo" ? "ACTIVO" : "CERRADO"}</span> <span class="etiqueta p-${esc(i.prioridad)}">${esc(i.prioridad)}</span></div>
@@ -247,7 +255,7 @@
     if ($("fActivosDel").value) p.set("delegacion", $("fActivosDel").value);
     try {
       const lista = await SCI.api("/api/admin/incidentes?" + p);
-      $("listaActivos").innerHTML = lista.length ? lista.map(tarjetaIncidente).join("") : `<div class="vacio">No hay reportes activos. 🙌</div>`;
+      $("listaActivos").innerHTML = lista.length ? lista.map(tarjetaIncidente).join("") : `<div class="vacio">No hay reportes activos.</div>`;
       $("cuentaActivos").textContent = lista.length;
     } catch (e) { $("listaActivos").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
   }
@@ -350,7 +358,7 @@
     }
     $("detFolio").textContent = `${d.folio} · ${d.delegacion}`;
     $("detNombre").textContent = d.nombre;
-    $("detMeta").innerHTML = `<span class="etiqueta e-${d.estado}">${activo ? "ACTIVO" : "CERRADO"}</span><span class="etiqueta p-${esc(d.prioridad)}">${esc(d.prioridad)}</span><span>${esc(d.tipo || "")}</span>${d.lugar ? `<span>📍 ${esc(d.lugar)}</span>` : ""}`;
+    $("detMeta").innerHTML = `<span class="etiqueta e-${d.estado}">${activo ? "ACTIVO" : "CERRADO"}</span><span class="etiqueta p-${esc(d.prioridad)}">${esc(d.prioridad)}</span><span>${esc(d.tipo || "")}</span>${d.lugar ? `<span>${esc(d.lugar)}</span>` : ""}`;
     const t = d.triage || {};
     $("detResumen").innerHTML = `
       <div class="dato"><small>Avance general</small><b>${d.avance}%</b><div class="barra-avance" style="margin-top:6px"><i style="width:${d.avance}%"></i></div></div>
@@ -439,7 +447,7 @@
     $("qrEnlace").value = a.enlace;
     $("qrAbrir").href = a.enlace + "&vista=admin"; // revisar sin marcar la hora de apertura
     $("qrResp").textContent = a.responsable?.nombre ? `Responsable: ${a.responsable.nombre}` : "Sin responsable asignado todavía";
-    const msj = `🚨 *SISTEMA DE COMANDO DE INCIDENTES — Cruz Roja*\nIncidente: ${DETALLE.nombre} (${DETALLE.folio})\nTe toca llenar: *${a.formulario} — ${a.titulo}*${a.etiqueta ? " (" + a.etiqueta + ")" : ""}\nAbre este enlace: ${a.enlace}`;
+    const msj = `*SISTEMA DE COMANDO DE INCIDENTES — Cruz Roja*\nIncidente: ${DETALLE.nombre} (${DETALLE.folio})\nTe toca llenar: *${a.formulario} — ${a.titulo}*${a.etiqueta ? " (" + a.etiqueta + ")" : ""}\nAbre este enlace: ${a.enlace}`;
     let tel = String(a.responsable?.telefono || "").replace(/\D/g, "");
     if (tel.length === 10) tel = "52" + tel;
     $("qrWhats").href = `https://wa.me/${tel}?text=${encodeURIComponent(msj)}`;
@@ -497,7 +505,7 @@
     b.disabled = true; b.textContent = "Generando…";
     try { try { await asegurarImagenOrg(); } catch { /* sale con la última imagen */ } await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word`, `${DETALLE.folio}_SCI_completo.docx`); }
     catch (ex) { SCI.aviso(ex.message); }
-    finally { b.disabled = false; b.textContent = "⬇ Descargar Word completo"; }
+    finally { b.disabled = false; b.textContent = "Descargar Word completo"; }
   });
   $("btnPeriodo").addEventListener("click", async () => {
     const n = (DETALLE.periodoActual || 1) + 1;

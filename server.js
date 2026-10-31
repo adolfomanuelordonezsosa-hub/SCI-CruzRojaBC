@@ -48,7 +48,7 @@ app.get("/api/fondos", (req, res) => {
 app.get("/", (req, res) => res.redirect("/login.html"));
 
 app.use((err, req, res, next) => {
-  console.error("❌", err);
+  console.error("Error:", err);
   if (res.headersSent) return next(err);
   res.status(err.status || 500).json({ error: err.publico || "Ocurrió un error en el servidor." });
 });
@@ -57,10 +57,10 @@ const URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/sciCruzRojaBC"
 mongoose
   .connect(URI, { maxPoolSize: 50 })
   .then(() => {
-    console.log(`✅ Conectado a MongoDB — base de datos: "${mongoose.connection.name}"`);
-    app.listen(PORT, () => console.log(`🚑 Sistema de Comando de Incidentes en el puerto ${PORT}`));
+    console.log(`Conectado a MongoDB — base de datos: "${mongoose.connection.name}"`);
+    app.listen(PORT, () => console.log(`Sistema de Comando de Incidentes en el puerto ${PORT}`));
   })
   .catch((err) => {
-    console.error("❌ No se pudo conectar a MongoDB:", err.message);
+    console.error("No se pudo conectar a MongoDB:", err.message);
     process.exit(1);
   });

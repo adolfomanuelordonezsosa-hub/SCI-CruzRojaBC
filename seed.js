@@ -14,7 +14,7 @@ const Usuario = require("./models/Usuario");
     console.log(`El administrador "${usuario}" ya existe — no se modificó.`);
   } else {
     await Usuario.create({ nombre: process.env.ADMIN_NOMBRE || "Administrador General", usuario, rol: "admin", delegacion: "", passwordHash: await bcrypt.hash(password, 10) });
-    console.log(`✅ Administrador creado:  usuario "${usuario}"  contraseña "${password}"`);
+    console.log(`Administrador creado:  usuario "${usuario}"  contraseña "${password}"`);
     console.log("   Cámbiala desde el panel en cuanto entres.");
   }
   await mongoose.disconnect();

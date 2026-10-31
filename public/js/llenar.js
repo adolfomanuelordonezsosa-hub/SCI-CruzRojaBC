@@ -131,7 +131,7 @@
   function chipsHTML(c, valor, ruta) {
     const conf = confOpciones(ruta);
     if (!conf) return "";
-    const ayuda = conf.ayuda ? `<small class="ayuda" style="display:block;margin-top:4px">💡 ${esc(conf.ayuda)}</small>` : "";
+    const ayuda = conf.ayuda ? `<small class="ayuda" style="display:block;margin-top:4px">${esc(conf.ayuda)}</small>` : "";
     if (SOLO_LECTURA || !conf.opciones.length) return ayuda;
     return `${ayuda}<div class="opciones-titulo">${c.tipo === "area" ? "Toca para agregar o quitar:" : "Toca para elegir:"}</div>
       <div class="opciones-sci" data-chips="${esc(ruta)}">${conf.opciones.map((o, i) =>
@@ -208,9 +208,9 @@
   function urlGoogle(u) { return `https://www.google.com/maps/search/?api=1&query=${u.lat},${u.lng}`; }
 
   function infoUbic(u) {
-    if (!tienePunto(u)) return SOLO_LECTURA ? "Sin punto marcado" : "👆 Toca el mapa para poner el pin · toca dos veces el pin para quitarlo";
+    if (!tienePunto(u)) return SOLO_LECTURA ? "Sin punto marcado" : "Toca el mapa para poner el pin · toca dos veces el pin para quitarlo";
     const origen = u.origen === "gps" ? ` · GPS${u.precision ? " ±" + u.precision + " m" : ""}` : u.origen === "mapa" ? " · marcado en el mapa" : " · búsqueda";
-    return `📌 ${u.lat.toFixed(6)}, ${u.lng.toFixed(6)}${origen} · <a href="${urlGoogle(u)}" target="_blank" rel="noopener">Abrir en Google Maps</a>`;
+    return `${u.lat.toFixed(6)}, ${u.lng.toFixed(6)}${origen} · <a href="${urlGoogle(u)}" target="_blank" rel="noopener">Abrir en Google Maps</a>`;
   }
 
   function controlUbicacion(valor, ruta) {
@@ -222,8 +222,8 @@
     return `<div class="ubic">
       <input type="text" data-ruta="${r}.texto" value="${esc(u.texto || "")}" placeholder="Descripción: calle, cruce, referencia…" autocomplete="off">
       <div class="ubic-botones">
-        <button type="button" class="btn btn-oscuro btn-chico" data-ubic-gps="${r}">📍 Usar mi ubicación</button>
-        <button type="button" class="btn btn-borde btn-chico" data-ubic-abrir="${r}">🔎 Buscar lugar</button>
+        <button type="button" class="btn btn-oscuro btn-chico" data-ubic-gps="${r}">Usar mi ubicación</button>
+        <button type="button" class="btn btn-borde btn-chico" data-ubic-abrir="${r}">Buscar lugar</button>
         <button type="button" class="btn btn-peligro btn-chico ${tienePunto(u) ? "" : "oculto"}" data-ubic-quitar="${r}">Quitar pin</button>
       </div>
       <div class="ubic-busqueda oculto" data-ubic-caja="${r}">
@@ -422,7 +422,7 @@
       if (!res.length) res = await (await fetch(url.replace(/&q=.*/, "&q=" + encodeURIComponent(q)))).json();
       UBIC_RESULTADOS[ruta] = res;
       lista.innerHTML = res.length
-        ? res.map((x, i) => `<li data-ubic-elegir="${esc(ruta)}" data-i="${i}">📍 ${esc(x.display_name)}</li>`).join("")
+        ? res.map((x, i) => `<li data-ubic-elegir="${esc(ruta)}" data-i="${i}">${esc(x.display_name)}</li>`).join("")
         : `<li class="ayuda">No se encontró. Prueba con calle y colonia, o usa "Usar mi ubicación".</li>`;
     } catch { lista.innerHTML = `<li class="ayuda">Sin conexión para buscar. Puedes usar tu GPS o escribir la descripción.</li>`; }
   }
@@ -442,7 +442,7 @@
     if (c.autoSistema === "inicioPeriodo") return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(DATOS.fechaPrep ? SCI.fecha(DATOS.fechaPrep) : "Se registra al abrir")}" disabled><small class="ayuda">Igual a la fecha y hora de preparación.</small></label>`;
     if (c.finPeriodo) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span>${controlSimple(c, DATOS[c.id] ?? "", c.id)}<small class="ayuda">${SOLO_LECTURA ? "" : "Si lo dejas vacío, se pone sola al terminar el formulario."}</small></label>`;
     if (c.auto) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(valorAuto(c))}" disabled></label>`;
-    if (c.autoApertura) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(DATOS[c.id] ? SCI.fecha(DATOS[c.id]) : "Se registra al abrir")}" disabled><small class="ayuda">🕒 Se registró sola cuando abriste esta sección.</small></label>`;
+    if (c.autoApertura) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(DATOS[c.id] ? SCI.fecha(DATOS[c.id]) : "Se registra al abrir")}" disabled><small class="ayuda">Se registró sola cuando abriste esta sección.</small></label>`;
     if (c.tipo === "ubicacion") return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${controlUbicacion(DATOS[c.id], c.id)}</div>`;
     const v = DATOS[c.id];
 
@@ -485,7 +485,7 @@
       const filas = Array.isArray(v) ? v : [];
       let triage = "";
       if (F.recibeTriage && c.id === "pacientes" && INFO.victimas?.length) {
-        triage = `<p class="ayuda" style="margin:0 0 8px">⬇ ${INFO.victimas.length} víctima(s) llegaron desde la app de triage (solo lectura). Abajo puedes agregar más a mano.</p>` +
+        triage = `<p class="ayuda" style="margin:0 0 8px">${INFO.victimas.length} víctima(s) llegaron desde la app de triage (solo lectura). Abajo puedes agregar más a mano.</p>` +
           INFO.victimas.map((p) => `<div class="fila-tarjeta fila-triage" style="border-left-color:${{ Rojo: "#d0021b", Amarillo: "#f5b800", Verde: "#1f9d55", Negro: "#222" }[p.triage] || "#999"}">
             <div class="num">${esc(p.triage || "Sin clasificar")} · App de triage</div>
             <div style="padding-bottom:10px"><b>${esc(p.nombre || "Desconocido")}</b> · ${esc(p.sexo || "")} ${p.edad ? "· " + esc(p.edad) + " años" : ""}<br>
@@ -1003,7 +1003,7 @@
     const i = INFO.incidente;
     destruirMapas();
     $("cuerpo").innerHTML = `
-      ${SOLO_LECTURA ? `<div class="cinta-lectura">${i.estado !== "activo" ? "🔒 Este reporte ya fue cerrado. Solo puedes consultarlo." : "✅ Ya marcaste esta sección como terminada. Si necesitas corregir algo, pide a la administración que la reabra."}</div>` : ""}
+      ${SOLO_LECTURA ? `<div class="cinta-lectura">${i.estado !== "activo" ? "Este reporte ya fue cerrado. Solo puedes consultarlo." : "Ya marcaste esta sección como terminada. Si necesitas corregir algo, pide a la administración que la reabra."}</div>` : ""}
       <div class="form-titulo">
         <div class="codigo">FORMULARIO ${esc(F.codigo)}</div>
         <h2>${esc(F.titulo)}${a.etiqueta ? ` — ${esc(a.etiqueta)}` : ""}</h2>

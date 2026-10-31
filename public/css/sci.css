@@ -550,3 +550,132 @@ button.lista-grupo-t span:first-child { flex: 1; }
 .per-op input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--rojo); flex: none; }
 .per-op small { display: block; color: var(--suave); }
 .per-grupo { position: sticky; top: 0; background: #f3f5f7; font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); padding: 6px 8px; border-radius: 6px; z-index: 1; }
+
+/* =====================================================================
+   TEMA: colores claros y vivos (degradados suaves) — v2
+   Rojo Cruz Roja como color principal, acompañado de naranja, azul,
+   turquesa y morado en degradados luminosos y poco saturados.
+   ===================================================================== */
+:root {
+  --rojo: #e8283f;
+  --rojo-osc: #b8132b;
+  --tinta: #1b2440;
+  --texto: #222b3f;
+  --suave: #63708a;
+  --linea: #e3e7ef;
+  --fondo: #f5f7fc;
+  --azul: #2f7fe0;
+  --g-rojo: linear-gradient(135deg, #ff6b6b 0%, #e8283f 100%);
+  --g-naranja: linear-gradient(135deg, #ffc15e 0%, #ff7a45 100%);
+  --g-azul: linear-gradient(135deg, #5ec8f7 0%, #2f7fe0 100%);
+  --g-turquesa: linear-gradient(135deg, #5ee3c9 0%, #1fb2a6 100%);
+  --g-morado: linear-gradient(135deg, #b08cff 0%, #e45dbb 100%);
+  --g-marca: linear-gradient(90deg, #ff7a45, #e8283f 30%, #e45dbb 55%, #8a6cff 75%, #2f9be0);
+  --sombra: 0 10px 30px rgba(31, 45, 90, .10);
+  --sombra-suave: 0 2px 10px rgba(31, 45, 90, .06);
+}
+body {
+  background:
+    radial-gradient(1200px 500px at 0% -10%, rgba(255, 122, 69, .07), transparent 60%),
+    radial-gradient(1000px 500px at 100% 0%, rgba(47, 127, 224, .07), transparent 60%),
+    var(--fondo);
+  min-height: 100vh;
+}
+input:focus, select:focus, textarea:focus { outline: 3px solid rgba(47, 127, 224, .16); border-color: #5ea2ef; }
+
+/* Botones brillantes, con relieve suave */
+.btn { border-radius: 10px; transition: transform .12s ease, box-shadow .15s ease, filter .15s ease; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); filter: none; }
+.btn:active:not(:disabled) { transform: translateY(0); }
+.btn-rojo { background: var(--g-rojo); box-shadow: 0 6px 16px rgba(232, 40, 63, .28); }
+.btn-rojo:hover:not(:disabled) { box-shadow: 0 8px 22px rgba(232, 40, 63, .36); }
+.btn-oscuro { background: linear-gradient(135deg, #4a8df0 0%, #3a5bd9 100%); box-shadow: 0 6px 16px rgba(58, 91, 217, .25); }
+.btn-oscuro:hover:not(:disabled) { box-shadow: 0 8px 22px rgba(58, 91, 217, .33); }
+.btn-verde { background: var(--g-turquesa); box-shadow: 0 6px 16px rgba(31, 178, 166, .25); }
+.btn-borde { background: #fff; border: 1px solid var(--linea); box-shadow: var(--sombra-suave); }
+.btn-borde:hover:not(:disabled) { border-color: #c9d3e4; }
+.btn-borde.activa { border-color: transparent; background: var(--g-azul); color: #fff; }
+.btn-peligro { border-color: #f7c2ca; color: var(--rojo); }
+
+/* Barra superior clara con la franja de color de la marca */
+.barra { background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); color: var(--tinta); border-bottom: 0; box-shadow: 0 1px 0 var(--linea); }
+.barra::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--g-marca); }
+.barra img { width: 34px; }
+.barra-marca { display: flex; flex-direction: column; line-height: 1.15; }
+.barra-marca small { color: var(--rojo); font-weight: 700; font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; }
+.barra h1 { color: var(--tinta); font-size: .98rem; }
+.barra .quien small { color: var(--suave); }
+.barra .btn { background: #fff; color: var(--tinta); border: 1px solid var(--linea); }
+.llenar-cab { background: #fff; color: var(--tinta); border-bottom: 0; position: relative; box-shadow: 0 1px 0 var(--linea); }
+.llenar-cab::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: var(--g-marca); }
+.llenar-cab img { width: 34px; }
+.llenar-cab small { color: var(--suave); }
+
+/* Menú principal: tarjetas con icono en degradado */
+.menu-tarjeta { border-radius: 16px; border-color: transparent; box-shadow: var(--sombra-suave); }
+.menu-tarjeta:hover { box-shadow: var(--sombra); }
+.menu-tarjeta.activa { border-color: transparent; box-shadow: 0 0 0 2px rgba(232, 40, 63, .55), var(--sombra); }
+.menu-icono { border-radius: 14px; color: #fff; box-shadow: 0 6px 14px rgba(31, 45, 90, .14); }
+.menu-icono svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.g-rojo { background: var(--g-rojo); } .g-naranja { background: var(--g-naranja); } .g-azul { background: var(--g-azul); }
+.g-turquesa { background: var(--g-turquesa); } .g-morado { background: var(--g-morado); }
+.menu-tarjeta .contador { background: var(--g-rojo); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.menu-tarjeta .contador.contador-azul { background: var(--g-azul); -webkit-background-clip: text; background-clip: text; }
+.menu-secundario .btn-borde { border-radius: 999px; padding: 8px 14px; }
+
+/* Tarjetas y paneles */
+.panel, .bloque, .form-titulo { border-radius: 16px; border-color: transparent; box-shadow: var(--sombra-suave); }
+.inc-tarjeta { border-left: 0; position: relative; overflow: hidden; padding-left: 20px; border-color: transparent; box-shadow: var(--sombra-suave); }
+.inc-tarjeta::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--g-rojo); }
+.inc-tarjeta.cerrado::before { background: linear-gradient(180deg, #b8c2d3, #8a96aa); }
+.barra-avance i { background: var(--g-rojo) !important; }
+.bloque.abierto { border-color: transparent; box-shadow: 0 0 0 2px rgba(47, 127, 224, .18), var(--sombra); }
+.bloque.abierto .bloque-cab { background: linear-gradient(90deg, rgba(94, 200, 247, .10), rgba(255, 255, 255, 0)); border-bottom-color: #e6eef9; }
+.form-titulo { position: relative; overflow: hidden; }
+.form-titulo::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 4px; background: var(--g-marca); }
+
+/* Inicio de sesión */
+.login-escena { background: #fff; }
+.login-fondo-base {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(255, 193, 94, .55), transparent 42%),
+    radial-gradient(circle at 88% 22%, rgba(94, 200, 247, .50), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(176, 140, 255, .45), transparent 45%),
+    radial-gradient(circle at 15% 88%, rgba(255, 107, 107, .45), transparent 45%),
+    linear-gradient(135deg, #fff5f0, #f1f6ff);
+}
+.login-velo { background: linear-gradient(160deg, rgba(255, 255, 255, .35), rgba(255, 255, 255, .10) 50%, rgba(232, 40, 63, .12)); }
+.login-caja { border-top: 0; border-radius: 22px; box-shadow: 0 30px 80px rgba(31, 45, 90, .18); overflow: hidden; animation: subir .6s ease both; }
+.login-caja::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--g-marca); }
+.login-logo { width: 120px; margin-bottom: 16px; }
+.login-pie { color: var(--suave); }
+@keyframes subir { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* Animación de entrada al sistema */
+.intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 6px; background: radial-gradient(circle at 50% 45%, #ffffff 0%, #fff6f4 45%, #eef4ff 100%); opacity: 0; transition: opacity .35s ease; }
+.intro.activa { opacity: 1; }
+.intro-cruz { position: relative; width: 96px; height: 96px; }
+.intro-cruz i { position: absolute; background: var(--g-rojo); border-radius: 4px; box-shadow: 0 10px 26px rgba(232, 40, 63, .30); }
+.intro-cruz .v { left: 32px; width: 32px; top: 0; height: 96px; transform: scaleY(0); transform-origin: top; }
+.intro-cruz .h { top: 32px; height: 32px; left: 0; width: 96px; transform: scaleX(0); transform-origin: left; }
+.intro.activa .intro-cruz .v { animation: barraV .45s .15s cubic-bezier(.2, .8, .2, 1) forwards; }
+.intro.activa .intro-cruz .h { animation: barraH .45s .45s cubic-bezier(.2, .8, .2, 1) forwards; }
+.intro-anillo { position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(232, 40, 63, .35); opacity: 0; }
+.intro.activa .intro-anillo { animation: anillo 1s .85s ease-out forwards; }
+.intro-texto { margin: 18px 0 0; font-size: 1.35rem; font-weight: 800; color: var(--tinta); opacity: 0; transform: translateY(8px); }
+.intro-sub { margin: 0; font-size: .82rem; letter-spacing: .12em; text-transform: uppercase; color: var(--rojo); font-weight: 700; opacity: 0; }
+.intro.activa .intro-texto { animation: aparecer .5s .9s ease forwards; }
+.intro.activa .intro-sub { animation: aparecer .5s 1.05s ease forwards; }
+@keyframes barraV { to { transform: scaleY(1); } }
+@keyframes barraH { to { transform: scaleX(1); } }
+@keyframes anillo { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes aparecer { to { opacity: 1; transform: none; } }
+/* Al llegar al panel, el menú entra escalonado */
+.bienvenida .menu-tarjeta, .bienvenida .menu-secundario, .bienvenida .vista:not(.oculto) { animation: subir .55s ease both; }
+.bienvenida .menu-tarjeta:nth-child(2) { animation-delay: .08s; }
+.bienvenida .menu-tarjeta:nth-child(3) { animation-delay: .16s; }
+.bienvenida .menu-secundario { animation-delay: .22s; }
+.bienvenida .vista:not(.oculto) { animation-delay: .3s; }
+@media (prefers-reduced-motion: reduce) {
+  .login-caja, .bienvenida * { animation: none !important; }
+}

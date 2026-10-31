@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sistema de Comando de Incidentes — Cruz Roja Mexicana BC</title>
-  <link rel="icon" href="/img/logo-crm.png">
+  <link rel="icon" href="/img/cruz.png">
   <link rel="stylesheet" href="/css/sci.css">
 </head>
 <body>
@@ -14,9 +14,9 @@
     <div class="login-velo"></div>
 
     <form class="login-caja" id="formLogin" autocomplete="on">
-      <img class="login-logo" src="/img/logo-crm.png" alt="Cruz Roja Mexicana — Socorros">
+      <img class="login-logo" src="/img/logo-cruz-roja.png" alt="Cruz Roja Mexicana">
       <h1 class="login-titulo">SISTEMA DE COMANDO<br>DE INCIDENTES</h1>
-      <p class="login-sub">Cruz Roja Mexicana · Baja California</p>
+      <p class="login-sub">Baja California</p>
 
       <label class="campo"><span>Usuario</span>
         <input type="text" id="usuario" autocomplete="username" autocapitalize="none" required>
@@ -36,6 +36,21 @@
   <script src="/js/comun.js"></script>
   <script>
     if (SCI.token()) location.href = "/panel.html";
+
+    // Animación de inicio de sesión: se dibuja la cruz, aparece el saludo y entra al panel
+    function animacionEntrada(nombre) {
+      const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      try { sessionStorage.setItem("sci_bienvenida", "1"); } catch (e) {}
+      if (reducir) { location.href = "/panel.html"; return; }
+      const capa = document.createElement("div");
+      capa.className = "intro";
+      capa.innerHTML = `<div class="intro-cruz"><span class="intro-anillo"></span><i class="v"></i><i class="h"></i></div>
+        <p class="intro-texto">Bienvenido${nombre ? ", " + SCI.esc(nombre.split(" ")[0]) : ""}</p>
+        <p class="intro-sub">Sistema de Comando de Incidentes</p>`;
+      document.body.appendChild(capa);
+      requestAnimationFrame(() => capa.classList.add("activa"));
+      setTimeout(() => { location.href = "/panel.html"; }, 1900);
+    }
 
     // Fondos rotativos: cualquier foto que pongas en public/img/fondos
     fetch("/api/fondos").then(r => r.json()).then(lista => {
@@ -66,7 +81,7 @@
       try {
         const r = await SCI.api("/api/auth/login", { method: "POST", body: { usuario: usuario.value, password: password.value } });
         SCI.guardarSesion(r.token, r.usuario);
-        location.href = "/panel.html";
+        animacionEntrada(r.usuario && r.usuario.nombre);
       } catch (ex) {
         err.textContent = ex.message;
         btn.disabled = false; btn.textContent = "Iniciar sesión";

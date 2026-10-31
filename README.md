@@ -14,9 +14,9 @@ Plataforma web para llenar el **formato SCI (NOM-010 / Socorros)** entre muchas 
 | | Administrador | Subadministrador |
 |---|---|---|
 | Ve reportes | Todo el estado | Solo su delegación |
-| Crear reporte, asignar responsables, QR, cerrar, descargar Word | ✅ | ✅ |
-| Reabrir reportes, quitar secciones, borrar reportes | ✅ | ❌ |
-| Usuarios e integraciones | ✅ | ❌ |
+| Crear reporte, asignar responsables, QR, cerrar, descargar Word | Sí | Sí |
+| Reabrir reportes, quitar secciones, borrar reportes | Sí | No |
+| Usuarios e integraciones | Sí | No |
 
 ## Estructura
 ```

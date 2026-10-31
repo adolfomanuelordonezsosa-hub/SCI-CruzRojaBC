@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel — Sistema de Comando de Incidentes</title>
-  <link rel="icon" href="/img/logo-crm.png">
+  <link rel="icon" href="/img/cruz.png">
   <link rel="stylesheet" href="/css/sci.css">
 </head>
 <body>
   <header class="barra">
-    <img src="/img/logo-crm.png" alt="Cruz Roja Mexicana">
-    <h1>SISTEMA DE COMANDO DE INCIDENTES</h1>
+    <img src="/img/cruz.png" alt="Cruz Roja Mexicana">
+    <div class="barra-marca"><small>Cruz Roja Mexicana · Baja California</small>
+    <h1>SISTEMA DE COMANDO DE INCIDENTES</h1></div>
     <div class="quien"><b id="quienNombre"></b><br><small id="quienRol"></small></div>
     <button class="btn btn-chico" id="btnSalir">Salir</button>
   </header>
@@ -18,25 +19,25 @@
   <main class="contenedor">
     <nav class="menu-principal">
       <button class="menu-tarjeta" data-vista="crear">
-        <span class="menu-icono" style="background:#fde8eb;color:#c8102e">＋</span>
+        <span class="menu-icono g-rojo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
         <span><b>Crear reporte</b><small>Nuevo incidente y responsables</small></span>
       </button>
       <button class="menu-tarjeta" data-vista="activos">
-        <span class="menu-icono" style="background:#fff1e6;color:#f26a1b">⚠</span>
+        <span class="menu-icono g-naranja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
         <span><b>Reportes activos</b><small>Progreso en tiempo real</small></span>
         <span class="contador" id="cuentaActivos">–</span>
       </button>
       <button class="menu-tarjeta" data-vista="historico">
-        <span class="menu-icono" style="background:#e9eef6;color:#1f4f99">🗂</span>
+        <span class="menu-icono g-azul"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4zM4 7l2-3h12l2 3M9 12h6"/></svg></span>
         <span><b>Histórico de reportes</b><small>Consultar y descargar</small></span>
-        <span class="contador" id="cuentaCerrados" style="color:#1f4f99">–</span>
+        <span class="contador contador-azul" id="cuentaCerrados">–</span>
       </button>
     </nav>
     <div class="menu-secundario">
       <button class="btn btn-borde btn-chico" data-vista="organigrama">Organigrama SCI</button>
       <button class="btn btn-borde btn-chico" data-vista="personal">Personal</button>
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="usuarios">Usuarios</button>
-      <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="configuracion">Configuración de formularios SCI</button>
+      <!-- "Configuración de formularios SCI" sigue funcionando en panel.html#configuracion (botón oculto por ahora) -->
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="integracion">Integraciones (API / SQL Server)</button>
     </div>
 
@@ -212,7 +213,7 @@
         <button class="btn btn-borde" id="btnReabrir">Reabrir reporte</button>
         <button class="btn btn-borde" id="btnPeriodo">Iniciar periodo operacional 2</button>
         <button class="btn btn-oscuro" id="btnCerrarInc">Cerrar reporte</button>
-        <button class="btn btn-rojo" id="btnWordCompleto">⬇ Descargar Word completo</button>
+        <button class="btn btn-rojo" id="btnWordCompleto">Descargar Word completo</button>
       </div>
     </div>
   </div>
