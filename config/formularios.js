@@ -307,6 +307,77 @@ const TIPOS_INCIDENTE = [
   "Colapso de estructura", "Evento masivo", "Incidente con múltiples víctimas", "Otro",
 ];
 
+// Bloques plegables de la pantalla de llenado: cada formulario se divide
+// en partes cortas (solo cambia cómo se ve; el Word y los datos son iguales).
+// Un campo que no esté en ningún bloque se muestra en "Otros datos".
+const GENERALES = ["nombreIncidente", "fechaPrep", "periodo", "periodoInicio", "periodoFin"];
+const BLOQUES = {
+  "SCI-201": [
+    ["Datos del incidente", ["nombreIncidente", "fechaPrep", "lugar"]],
+    ["Evaluación inicial", ["naturaleza", "amenazas", "areasAfectadas", "aislamiento"]],
+    ["Objetivos, estrategias y tácticas", ["objetivos", "estrategias", "tacticas"]],
+    ["Ubicaciones y rutas", ["ubicacionPC", "ubicacionAE", "rutaIngreso", "rutaEgreso"]],
+    ["Seguridad y comunicaciones", ["mensajeSeguridad", "canales"]],
+    ["Croquis y organigrama", ["croquis", "organigrama"]],
+    ["Firma del Comandante", ["firmaCI"]],
+  ],
+  "SCI-202": [
+    ["Datos generales", GENERALES],
+    ["Objetivos, estrategias y tácticas", ["plan"]],
+    ["Seguridad y pronóstico", ["mensajeSeguridad", "pronostico"]],
+    ["Firmas", ["firmaPrepara", "firmaAprueba"]],
+  ],
+  "SCI-204": [
+    ["Datos generales", GENERALES],
+    ["Posición", ["posicion", "puestoEspecifico"]],
+    ["Recursos asignados", ["recursos"]],
+    ["Firmas", ["firmaPrepara", "firmaAprueba"]],
+  ],
+  "SCI-205": [
+    ["Datos generales", GENERALES],
+    ["Canales de comunicación", ["canales"]],
+    ["Firma", ["firmaLUCO"]],
+  ],
+  "SCI-206": [
+    ["Datos generales", [...GENERALES, "preparaNombre"]],
+    ["Instalaciones médicas", ["instalaciones"]],
+    ["Hospitales", ["hospitales"]],
+    ["Notas y firma", ["notas", "firmaUM"]],
+  ],
+  "SCI-207": [
+    ["Datos generales", ["nombreIncidente", "lugarRegistro", "lugarOtro", "responsablePosicion"]],
+    ["Registro de víctimas", ["pacientes"]],
+    ["Firma", ["firmaElaboro"]],
+  ],
+  "SCI-211": [
+    ["Datos generales", ["nombreIncidente", "fechaPrep", "lugarRegistro", "lugarOtro"]],
+    ["Recursos", ["recursos"]],
+    ["Firma", ["firmaElaboro"]],
+  ],
+  "SCI-214": [
+    ["Datos generales", GENERALES],
+    ["Responsable", ["personaCargo", "posicion", "institucion", "personalAsignado"]],
+    ["Registro de eventos", ["eventos"]],
+    ["Firma", ["firmaPrepara"]],
+  ],
+  "SCI-221": [
+    ["Datos generales", ["nombreIncidente", "fechaPrep", "periodo", "conclusion", "avisoAbandono"]],
+    ["Planificación", ["checkPlanificacion", "firmaJSP"]],
+    ["Operaciones", ["checkOperaciones", "firmaJSO"]],
+    ["Logística", ["checkLogistica", "firmaJSL"]],
+    ["Administración y Finanzas", ["checkFinanzas", "firmaJSAF"]],
+    ["Preparó", ["preparoNombre", "preparoPosicion"]],
+  ],
+};
+for (const f of FORMULARIOS) {
+  const ids = new Set(f.campos.map((c) => c.id));
+  const bloques = (BLOQUES[f.codigo] || []).map(([titulo, campos]) => ({ titulo, campos: campos.filter((id) => ids.has(id)) })).filter((b) => b.campos.length);
+  const usados = new Set(bloques.flatMap((b) => b.campos));
+  const sueltos = f.campos.map((c) => c.id).filter((id) => !usados.has(id));
+  if (sueltos.length) bloques.push({ titulo: "Otros datos", campos: sueltos });
+  f.bloques = bloques;
+}
+
 function obtenerFormulario(codigo) {
   return FORMULARIOS.find((f) => f.codigo === codigo) || null;
 }

@@ -17,6 +17,7 @@
   let sucio = false;
   let guardando = false;
   let temporizador = null;
+  let BLOQUE_ABIERTO = null; // bloque plegable abierto (índice)
 
   // ------------------------------------------------------------------ util
   function aLocalInput(v) {
@@ -506,15 +507,17 @@
     const extras = (c.extras || []).map((e) => `<label class="campo lista-extra"><span>${esc(e.etiqueta)}</span>${e.tipo === "seleccion"
       ? `<select data-ruta="${esc(c.id)}.${esc(e.id)}" ${dis}><option value="">— Elegir —</option>${e.opciones.map((o) => `<option ${o === v[e.id] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
       : `<input type="text" data-ruta="${esc(c.id)}.${esc(e.id)}" value="${esc(v[e.id] || "")}" ${dis} autocomplete="off">`}</label>`).join("");
+    // Dentro del bloque "Evaluación inicial" no hace falta repetirlo en cada pregunta
+    const titulo = c.etiqueta.replace(/^4\.\s*Evaluación inicial\s*—\s*/, "");
     return `<div class="campo ${ancho} lista-campo" style="margin-bottom:14px" data-lista="${esc(c.id)}">
-      <span class="campo-titulo">${esc(c.etiqueta)}</span>
+      <span class="campo-titulo">${esc(titulo)}</span>
       <button type="button" class="lista-cuadro" data-lista-abrir="${esc(c.id)}" aria-expanded="false" ${SOLO_LECTURA ? 'tabindex="-1"' : ""}>
         <span class="lista-resumen">${resumenLista(c, v)}</span>${SOLO_LECTURA ? "" : `<b class="lista-flecha" aria-hidden="true"></b>`}
       </button>
       ${SOLO_LECTURA ? "" : `<div class="lista-panel oculto" data-lista-panel="${esc(c.id)}">
         ${c.ayuda ? `<div class="ayuda lista-ayuda">${esc(c.ayuda)}</div>` : ""}
         <div class="lista-opciones">${grupos}</div>
-        ${c.otro ? `<label class="campo lista-otro"><span>Otro (escribe si no está en la lista)</span><input type="text" data-ruta="${esc(c.id)}.otro" value="${esc(v.otro || "")}" autocomplete="off"></label>` : ""}
+        ${c.otro ? otroHTML(`<label class="campo lista-otro"><span>Otro (escribe si no está en la lista)</span><input type="text" data-ruta="${esc(c.id)}.otro" value="${esc(v.otro || "")}" autocomplete="off"></label>`, v.otro, "+ Escribir otro que no está en la lista") : ""}
         <button type="button" class="btn btn-oscuro btn-chico lista-listo" data-lista-cerrar="${esc(c.id)}">Listo</button>
       </div>`}
       ${extras ? `<div class="lista-extras">${extras}</div>` : ""}
@@ -648,7 +651,7 @@
       </div>`}
       <div class="plan-filas" data-plan-filas="${esc(c.id)}">${planFilasHTML(c, v)}</div>
       ${SOLO_LECTURA ? (v.otro ? `<div class="plan-texto-lectura">${esc(v.otro)}</div>` : v.items.length ? "" : `<div class="ayuda">Sin registro</div>`)
-        : `<label class="campo plan-otro"><span>${fem ? "Otra" : "Otro"} ${uno} (escribe si no está en la lista)</span><textarea rows="2" data-ruta="${esc(c.id)}.otro">${esc(v.otro)}</textarea></label>`}
+        : otroHTML(`<label class="campo plan-otro"><span>${fem ? "Otra" : "Otro"} ${uno} (escribe si no está en la lista)</span><textarea rows="2" data-ruta="${esc(c.id)}.otro">${esc(v.otro)}</textarea></label>`, v.otro, `+ Escribir ${fem ? "otra" : "otro"} ${uno}`)}
     </div>`;
   }
   // Quita lo que ya no corresponde cuando cambian los objetivos o las estrategias
@@ -675,6 +678,75 @@
     cambio();
   }
 
+  // El campo "Otro" queda escondido tras un botón (se ve solo si ya tiene algo)
+  function otroHTML(html, valor, textoBoton) {
+    if (String(valor || "").trim()) return html;
+    return `<button type="button" class="otro-boton" data-otro-mostrar="1">${esc(textoBoton)}</button><div class="oculto">${html}</div>`;
+  }
+
+  // ------------------------------------------------------------------ bloques plegables
+  // Cada formulario se divide en partes cortas; solo una abierta a la vez.
+  function campoLleno(c, v) {
+    if (c.tipo === "tabla") return Array.isArray(v) && v.some((f) => Object.values(f || {}).some((x) => (x && typeof x === "object" ? (x.texto || Number.isFinite(x.lat)) : String(x || "").trim())));
+    if (c.tipo === "casillas") return Array.isArray(v) && v.length > 0;
+    if (c.tipo === "firma") return !!(v && (v.nombre || v.trazo));
+    if (c.tipo === "ubicacion") return !!(v && typeof v === "object" ? (String(v.texto || "").trim() || Number.isFinite(v.lat)) : String(v || "").trim());
+    if (c.tipo === "lista") return !!(v && typeof v === "object" ? ((v.sel || []).length || String(v.otro || "").trim() || String(v.detalle || "").trim()) : String(v || "").trim());
+    if (c.tipo === "plan") return !!(v && typeof v === "object" ? ((v.items || []).length || String(v.otro || "").trim()) : String(v || "").trim());
+    if (c.tipo === "imagen" && c.id === "organigrama" && INFO.organigramaImagen) return true;
+    return v !== undefined && v !== null && String(v).trim() !== "";
+  }
+  function estadoBloque(b) {
+    const campos = b.campos.map(campoDe).filter((c) => c && c.tipo !== "aviso" && !c.auto && !c.autoApertura);
+    const llenos = campos.filter((c) => campoLleno(c, DATOS[c.id])).length;
+    return { total: campos.length, llenos, completo: llenos === campos.length };
+  }
+  function estadoHTML(e) {
+    return e.completo ? `<span class="bloque-estado completo" aria-label="Completo">&#10003;</span>`
+      : `<span class="bloque-estado ${e.llenos ? "parcial" : ""}">${e.llenos}/${e.total}</span>`;
+  }
+  function bloquesHTML() {
+    const bloques = F.bloques && F.bloques.length ? F.bloques : [{ titulo: "Formulario", campos: F.campos.map((c) => c.id) }];
+    if (BLOQUE_ABIERTO === null) {
+      const i = bloques.findIndex((b) => !estadoBloque(b).completo);
+      BLOQUE_ABIERTO = i < 0 ? 0 : i;
+    }
+    return bloques.map((b, i) => {
+      const abierto = i === BLOQUE_ABIERTO;
+      const siguiente = bloques[i + 1];
+      return `<section class="bloque ${abierto ? "abierto" : ""}" data-bloque="${i}">
+        <button type="button" class="bloque-cab" data-bloque-abrir="${i}" aria-expanded="${abierto}">
+          ${estadoHTML(estadoBloque(b))}<span class="bloque-titulo">${esc(b.titulo)}</span><b class="lista-flecha" aria-hidden="true"></b>
+        </button>
+        <div class="bloque-cuerpo ${abierto ? "" : "oculto"}">
+          ${b.campos.map(campoDe).filter(Boolean).map(campoHTML).join("")}
+          ${siguiente ? `<button type="button" class="btn btn-borde bloque-sig" data-bloque-abrir="${i + 1}">Continuar: ${esc(siguiente.titulo)}</button>` : ""}
+        </div>
+      </section>`;
+    }).join("");
+  }
+  function refrescarEstadoBloques() {
+    (F.bloques || []).forEach((b, i) => {
+      const el = document.querySelector(`[data-bloque="${i}"] .bloque-estado`);
+      if (el) el.outerHTML = estadoHTML(estadoBloque(b));
+    });
+  }
+  function abrirBloque(i) {
+    BLOQUE_ABIERTO = BLOQUE_ABIERTO === i ? -1 : i;
+    document.querySelectorAll("[data-bloque]").forEach((sec) => {
+      const esta = Number(sec.dataset.bloque) === BLOQUE_ABIERTO;
+      sec.classList.toggle("abierto", esta);
+      sec.querySelector(".bloque-cuerpo").classList.toggle("oculto", !esta);
+      sec.querySelector(".bloque-cab").setAttribute("aria-expanded", String(esta));
+    });
+    const sec = document.querySelector(`[data-bloque="${BLOQUE_ABIERTO}"]`);
+    if (sec) {
+      // Los mapas que ya existían necesitan recalcular su tamaño al mostrarse
+      setTimeout(() => { for (const m of Object.values(MAPAS)) if (m && m.mapa && sec.contains(m.mapa.getContainer())) m.mapa.invalidateSize(); }, 50);
+      sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
   function filaHTML(c, fila, n) {
     return `<div class="fila-tarjeta">
       <div class="num">Renglón ${n + 1}</div>
@@ -694,7 +766,7 @@
         <h2>${esc(F.titulo)}${a.etiqueta ? ` — ${esc(a.etiqueta)}` : ""}</h2>
         <div class="ayuda">${esc(i.delegacion)} · ${esc(i.lugar || "")}<br>Responsable: <b>${esc(a.responsable?.nombre || "—")}</b> · ${esc(F.responsableSugerido)}</div>
       </div>
-      <form class="form-bloque" id="formSCI" onsubmit="return false">${F.campos.map(campoHTML).join("")}</form>
+      <form class="form-bloques" id="formSCI" onsubmit="return false">${bloquesHTML()}</form>
       <datalist id="dl-hospitales"></datalist><datalist id="dl-unidades"></datalist><datalist id="dl-personal"></datalist><datalist id="dl-canales"></datalist>`;
     activarFirmas();
     iniciarMapas();
@@ -717,6 +789,7 @@
     return ruta.split(".").reduce((o, k) => (o == null ? undefined : o[k]), DATOS);
   }
   function cambio() {
+    refrescarEstadoBloques();
     sucio = true;
     marcar("Cambios sin guardar…");
     guardarLocal();
@@ -759,6 +832,7 @@
   });
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button");
+    if (b && b.dataset.bloqueAbrir !== undefined) { abrirBloque(Number(b.dataset.bloqueAbrir)); return; } // también en solo lectura
     if (!b || SOLO_LECTURA) return;
     if (b.dataset.ubicGps) { usarGPS(b.dataset.ubicGps, b); return; }
     if (b.dataset.ubicAbrir) {
@@ -770,6 +844,7 @@
     if (b.dataset.ubicBuscar) { buscarLugar(b.dataset.ubicBuscar); return; }
     if (b.dataset.ubicQuitar) { quitarPunto(b.dataset.ubicQuitar); return; }
     if (b.dataset.chip) { tocarChip(b); return; }
+    if (b.dataset.otroMostrar) { const caja = b.nextElementSibling; caja.classList.remove("oculto"); b.remove(); caja.querySelector("input,textarea")?.focus(); return; }
     if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
     if (b.dataset.planQuitar) { cambiarPlan(campoDe(b.dataset.planQuitar), b.dataset.pid, false); return; }
     if (b.dataset.grupoAbrir) {

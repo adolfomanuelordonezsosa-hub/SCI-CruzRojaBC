@@ -511,3 +511,29 @@ button.lista-grupo-t span:first-child { flex: 1; }
 .plan-aviso { margin-top: -2px; }
 .plan-otro { margin-top: 10px; }
 .lista-sugerido { display: inline-block; margin-left: 6px; font-size: .66rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #0f7a46; background: #e2f8ec; border-radius: 99px; padding: 2px 7px; vertical-align: 1px; }
+
+/* ---- Bloques plegables del formulario (pantalla de llenado) ---- */
+.form-bloques { display: flex; flex-direction: column; gap: 10px; }
+.bloque { background: #fff; border: 1px solid var(--linea); border-radius: 14px; overflow: hidden; }
+.bloque.abierto { border-color: #e6c3c9; box-shadow: 0 4px 16px rgba(20, 24, 31, .06); }
+.bloque-cab { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: #fff; padding: 15px 16px; font: inherit; color: var(--texto); text-align: left; cursor: pointer; }
+.bloque-cab:focus-visible { outline: 2px solid var(--azul); outline-offset: -2px; }
+.bloque-titulo { flex: 1; font-size: 1rem; font-weight: 700; line-height: 1.25; }
+.bloque.abierto .bloque-cab { border-bottom: 1px solid #f1e3e6; background: #fffafb; }
+.bloque.abierto .bloque-cab .lista-flecha { transform: rotate(-135deg); margin-top: 4px; }
+.bloque-estado { flex: none; min-width: 34px; height: 26px; padding: 0 8px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-size: .76rem; font-weight: 800; background: #eef1f4; color: var(--suave); }
+.bloque-estado.parcial { background: #fff2d6; color: #8a5a00; }
+.bloque-estado.completo { background: #e2f8ec; color: #0f7a46; font-size: .9rem; }
+.bloque-cuerpo { padding: 16px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px 12px; }
+.bloque-cuerpo > * { grid-column: span 6; }
+.bloque-cuerpo > .f-medio { grid-column: span 3; }
+.bloque-cuerpo > .f-tercio { grid-column: span 2; }
+.bloque-cuerpo > .campo, .bloque-cuerpo > .tabla-campo { margin-bottom: 14px; }
+.bloque-sig { justify-self: end; margin-top: 4px; }
+.otro-boton { justify-self: start; align-self: start; border: 0; background: none; color: var(--azul); font: inherit; font-size: .88rem; font-weight: 600; padding: 6px 0; margin-top: 4px; cursor: pointer; }
+.otro-boton:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .bloque-cuerpo { padding: 14px 12px; }
+  .bloque-cuerpo > .f-medio, .bloque-cuerpo > .f-tercio { grid-column: span 6; }
+  .bloque-sig { justify-self: stretch; }
+}
