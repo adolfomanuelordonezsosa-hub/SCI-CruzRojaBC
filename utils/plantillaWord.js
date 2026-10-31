@@ -16,7 +16,7 @@ const JSZip = require("jszip");
 const convert = require("xml-js");
 const { imageSize } = require("image-size");
 const { textoLista } = require("../config/evaluacionInicial");
-const { textoPlan } = require("../config/planOperativo");
+const { textoPlan, textoSeguridad202 } = require("../config/planOperativo");
 
 const RAIZ = path.join(__dirname, "..");
 const PLANTILLA = path.join(RAIZ, "plantillas", "Formularios_SCI_NOM010.docx");
@@ -278,6 +278,14 @@ function parrafosDe(bloque) { const out = []; for (const el of bloque) { if (el.
 
 function llenarBloque(bloque, codigo, def, inc, a, extra) {
   const datos = { ...(a.datos || {}), nombreIncidente: inc.nombre, lugar: inc.lugar };
+  // Periodo operacional: lo pone el sistema (número del periodo; inicio = fecha de preparación)
+  if (def.campos.some((c) => c.autoSistema === "periodo")) datos.periodo = def.campos.some((c) => c.id === "periodoFin") ? (a.periodo || 1) : (inc.periodoActual || 1);
+  if (def.campos.some((c) => c.autoSistema === "inicioPeriodo") && datos.fechaPrep) datos.periodoInicio = datos.fechaPrep;
+  // Campos que salen del SCI-201 (ej. 202 punto 11)
+  for (const c of def.campos.filter((x) => x.tipo === "desde201")) {
+    const a201 = (inc.asignaciones || []).find((x) => x.formulario === "SCI-201");
+    datos[c.id] = textoSeguridad202(datos[c.id], a201 && a201.datos);
+  }
   const campo = (id) => def.campos.find((c) => c.id === id) || null;
   const pars = parrafosDe(bloque);
   const buscar = (etq) => pars.find((p) => textoParrafo(p).includes(etq));

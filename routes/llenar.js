@@ -8,6 +8,7 @@ const OpcionesCampo = require("../models/OpcionesCampo");
 const { obtenerOrganigrama, arbolIncidente } = require("../utils/organigrama");
 const { obtenerFormulario, calcularAvance } = require("../config/formularios");
 const { limpiarDatos } = require("../utils/limpiarDatos");
+const { textoSeguridadDesde201 } = require("../config/planOperativo");
 const { subirImagen } = require("../utils/subidas");
 
 const router = express.Router();
@@ -20,7 +21,7 @@ async function buscarPorToken(token, proyeccionExtra = {}) {
   if (!tokenValido(token)) return null;
   const inc = await Incidente.findOne(
     { "asignaciones.token": token },
-    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, organigrama: 1, organigramaImagen: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
+    { folio: 1, nombre: 1, tipo: 1, delegacion: 1, lugar: 1, estado: 1, inicio: 1, coordenadas: 1, organigrama: 1, organigramaImagen: 1, periodoActual: 1, asignaciones: { $elemMatch: { token } }, ...proyeccionExtra }
   ).lean();
   if (!inc || !inc.asignaciones?.length) return null;
   return { inc, a: inc.asignaciones[0] };
@@ -69,12 +70,25 @@ router.get("/:token", async (req, res, next) => {
         nombre: e.persona?.nombre || "", reportaA: e.padre ? (arbol.find((x) => x.nodo === e.padre)?.persona?.nombre || "") : "",
       }));
     } catch { organigrama = []; }
+    // Lo que el formulario toma del SCI-201 (mensaje de seguridad, ubicación para el clima)
+    let desde201 = null;
+    if (f && f.campos.some((c) => c.tipo === "desde201" || c.tipo === "clima")) {
+      const i201 = await Incidente.findOne({ _id: inc._id }, { asignaciones: { $elemMatch: { formulario: "SCI-201" } } }).lean();
+      const a201 = (i201?.asignaciones || []).find((x) => x.formulario === "SCI-201");
+      const d201 = a201?.datos || {};
+      const punto = [d201.ubicacionPC, d201.ubicacionAE].find((u) => u && Number.isFinite(u.lat) && Number.isFinite(u.lng));
+      desde201 = {
+        seguridad: textoSeguridadDesde201(d201),
+        coordenadas: inc.coordenadas && Number.isFinite(inc.coordenadas.lat) ? { ...inc.coordenadas, origen: "Ubicación del incidente" } : punto ? { lat: punto.lat, lng: punto.lng, origen: "Puesto de Comando (SCI-201)" } : null,
+      };
+    }
     res.json({
+      desde201,
       opciones,
       organigrama,
       organigramaImagen: inc.organigramaImagen || "",
-      incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio, coordenadas: inc.coordenadas },
-      asignacion: { formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, estado: a.estado, version: a.version, datos: a.datos || {}, actualizado: a.actualizado },
+      incidente: { folio: inc.folio, nombre: inc.nombre, tipo: inc.tipo, delegacion: inc.delegacion, lugar: inc.lugar, estado: inc.estado, inicio: inc.inicio, coordenadas: inc.coordenadas, periodoActual: inc.periodoActual || 1 },
+      asignacion: { formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, estado: a.estado, version: a.version, datos: a.datos || {}, actualizado: a.actualizado, periodo: a.periodo || 1 },
       formulario: f,
       victimas: f?.recibeTriage ? inc.victimas || [] : undefined,
       soloLectura: inc.estado !== "activo" || a.estado === "terminado",
@@ -96,6 +110,9 @@ router.put("/:token", async (req, res, next) => {
     // Los campos que pone el sistema (fecha de preparación) no los cambia el celular
     if (a.datos && a.datos.fechaPrep) datos.fechaPrep = a.datos.fechaPrep;
     const terminar = req.body.terminar === true;
+    // Al terminar, si no eligieron la hora de fin del periodo, se pone la hora actual
+    const defF = obtenerFormulario(a.formulario);
+    if (terminar && defF && defF.campos.some((c) => c.finPeriodo) && !datos.periodoFin) datos.periodoFin = new Date().toISOString();
     const versionCliente = Number.isFinite(Number(req.body.version)) ? Number(req.body.version) : 0;
     const avance = calcularAvance(a.formulario, datos);
     const ahora = new Date();

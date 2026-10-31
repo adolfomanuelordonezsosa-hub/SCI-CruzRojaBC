@@ -286,4 +286,22 @@ function textoPlan(campo, v) {
   return lineas.map((l, i) => `${i + 1}. ${l}`).join("\n");
 }
 
-module.exports = { TEMAS, TACTICAS, MENSAJES, CATALOGO, OBJETIVOS_CAMPO, ESTRATEGIAS_CAMPO, TACTICAS_CAMPO, MENSAJE_CAMPO, normalizarPlan, planLleno, textoPlan };
+// ---------------------------------------------------------------- SCI-202 punto 11 (sale del SCI-201)
+// Amenazas identificadas (201 punto 4) + mensaje general de seguridad (201 punto 12)
+function textoSeguridadDesde201(datos201) {
+  const { AMENAZAS, textoLista } = require("./evaluacionInicial");
+  const d = datos201 || {};
+  const partes = [];
+  const amenazas = textoLista(AMENAZAS, d.amenazas);
+  if (amenazas) partes.push("Amenazas identificadas: " + amenazas);
+  const mensajes = textoLista(MENSAJE_CAMPO, d.mensajeSeguridad);
+  if (mensajes) partes.push(mensajes.includes("\n") || mensajes.startsWith("•") ? mensajes : "• " + mensajes);
+  return partes.join("\n");
+}
+function textoSeguridad202(v, datos201) {
+  const base = textoSeguridadDesde201(datos201);
+  const extra = String((v && typeof v === "object" ? v.extra : v) || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => (l.startsWith("•") ? l : "• " + l));
+  return [base, ...extra].filter(Boolean).join("\n");
+}
+
+module.exports = { textoSeguridadDesde201, textoSeguridad202, TEMAS, TACTICAS, MENSAJES, CATALOGO, OBJETIVOS_CAMPO, ESTRATEGIAS_CAMPO, TACTICAS_CAMPO, MENSAJE_CAMPO, normalizarPlan, planLleno, textoPlan };

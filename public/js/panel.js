@@ -326,7 +326,7 @@
       <tr><th>Formulario</th><th>Responsable</th><th>Estado</th><th>Avance</th><th>Última actividad</th><th>Acciones</th></tr>
       ${d.asignaciones.map((a) => `
         <tr data-aid="${a.id}">
-          <td><b style="color:var(--rojo)">${a.formulario}</b> ${esc(a.titulo)}${a.etiqueta ? `<br><small class="ayuda">${esc(a.etiqueta)}</small>` : ""}</td>
+          <td><b style="color:var(--rojo)">${a.formulario}</b> ${esc(a.titulo)}${a.periodico ? ` <span class="etiqueta e-periodo">Periodo ${a.periodo}</span>` : ""}${a.etiqueta ? `<br><small class="ayuda">${esc(a.etiqueta)}</small>` : ""}</td>
           <td>${a.responsable?.nombre ? esc(a.responsable.nombre) : `<span class="ayuda">Sin asignar</span>`}${a.responsable?.telefono ? `<br><small class="ayuda">${esc(a.responsable.telefono)}</small>` : ""}</td>
           <td><span class="etiqueta e-${a.estado}">${ESTADOS[a.estado]}</span>${a.abiertoPrimeraVez ? "" : `<br><small class="ayuda">QR sin abrir</small>`}</td>
           <td style="min-width:110px">${a.estado === "terminado" ? 100 : a.avance}%<div class="barra-avance"><i style="width:${a.estado === "terminado" ? 100 : a.avance}%"></i></div></td>
@@ -350,6 +350,8 @@
       d.bitacora.map((b) => `<tr><td><small>${SCI.fecha(b.fecha)}</small></td><td>${esc(b.quien)}</td><td>${esc(b.accion)}</td></tr>`).join("");
 
     $("btnCerrarInc").classList.toggle("oculto", !activo);
+    $("btnPeriodo").classList.toggle("oculto", !activo);
+    $("btnPeriodo").textContent = `Iniciar periodo operacional ${(d.periodoActual || 1) + 1}`;
     $("btnReabrir").classList.toggle("oculto", activo || YO.rol !== "admin");
     $("detAgregarCaja").classList.toggle("oculto", !activo);
     if (llenarDatosGen) {
@@ -460,6 +462,15 @@
     try { try { await asegurarImagenOrg(); } catch { /* sale con la última imagen */ } await SCI.descargar(`/api/admin/incidentes/${DETALLE.id}/word`, `${DETALLE.folio}_SCI_completo.docx`); }
     catch (ex) { SCI.aviso(ex.message); }
     finally { b.disabled = false; b.textContent = "⬇ Descargar Word completo"; }
+  });
+  $("btnPeriodo").addEventListener("click", async () => {
+    const n = (DETALLE.periodoActual || 1) + 1;
+    if (!confirm(`Se iniciará el periodo operacional ${n}.\n\nSe crean de nuevo el SCI-202, 204, 205, 206 y 214 con los mismos responsables y QR nuevos. Lo del periodo ${n - 1} se queda guardado.\n\n¿Continuar?`)) return;
+    try {
+      const r = await SCI.api(`/api/admin/incidentes/${DETALLE.id}/periodo`, { method: "POST" });
+      SCI.aviso(`Periodo operacional ${r.periodo} iniciado: ${r.creados} formulario(s) nuevos. Manda los QR nuevos.`, 5000);
+      refrescarDetalle();
+    } catch (ex) { SCI.aviso(ex.message); }
   });
   $("btnCerrarInc").addEventListener("click", async () => {
     const pend = DETALLE.asignaciones.filter((a) => a.estado !== "terminado").length;

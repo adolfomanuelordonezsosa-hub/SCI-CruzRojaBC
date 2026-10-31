@@ -18,6 +18,7 @@ const asignacionSchema = new mongoose.Schema(
     token: { type: String, required: true, index: true },
     nodoOrganigrama: { type: String, default: "" }, // nodo del organigrama al que está ligada
     area: { type: String, default: "" },            // área/sección dueña del formulario (ej. "Sección de Planificación")
+    periodo: { type: Number, default: 1 },          // periodo operacional al que pertenece (202, 204, 205, 206, 214)
     datos: { type: mongoose.Schema.Types.Mixed, default: {} },
     estado: { type: String, enum: ["pendiente", "en_proceso", "terminado"], default: "pendiente" },
     avance: { type: Number, default: 0 },
@@ -98,7 +99,8 @@ const incidenteSchema = new mongoose.Schema(
     asignaciones: [asignacionSchema],
     victimas: [victimaSchema],
     organigrama: [nodoOrganigramaSchema],
-    staffActivo: { type: Boolean },              // Staff de Comando encendido / apagado
+    staffActivo: { type: Boolean },
+    periodoActual: { type: Number, default: 1 },  // periodo operacional en curso              // Staff de Comando encendido / apagado
     organigramaImagen: { type: String, default: "" }, // imagen del organigrama tal cual se armó (SCI-201, punto 18)
     organigramaFirma: { type: String, default: "" },  // huella para saber si la imagen está al día
     bitacora: [bitacoraSchema],

@@ -537,3 +537,5 @@ button.lista-grupo-t span:first-child { flex: 1; }
   .bloque-cuerpo > .f-medio, .bloque-cuerpo > .f-tercio { grid-column: span 6; }
   .bloque-sig { justify-self: stretch; }
 }
+.etiqueta.e-periodo { background: #e5f1ff; color: #1e5fa8; font-size: .7rem; vertical-align: 1px; }
+.desde201 { white-space: pre-line; background: #f7f8fa; border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; font-size: .92rem; line-height: 1.45; margin-bottom: 4px; }

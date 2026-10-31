@@ -69,6 +69,7 @@
     $("cabIncidente").textContent = `${i.folio} · ${i.nombre}`;
     document.title = `${F.codigo} — ${i.nombre}`;
     pintar();
+    climaAlAbrir();
     $("barraGuardar").classList.toggle("oculto", SOLO_LECTURA);
     if (sugeridos) { sucio = true; guardarLocal(); marcar("Nombres llenados desde el organigrama…"); programarGuardado(2000); }
   }
@@ -91,6 +92,8 @@
         const actual = DATOS[c.id] || {};
         const n = nombreSugerido(c.firmaDe);
         if (n && !String(actual.nombre || "").trim()) { DATOS[c.id] = { ...actual, nombre: n }; cambiado = true; }
+      } else if (c.porDefecto && c.tipo === "seleccion" && !DATOS[c.id]) {
+        DATOS[c.id] = c.porDefecto; cambiado = true;
       } else if (c.sugerirDe && (c.tipo === "texto" || c.tipo === "area")) {
         const n = nombreSugerido(c.sugerirDe);
         if (n && !String(DATOS[c.id] || "").trim()) { DATOS[c.id] = n; cambiado = true; }
@@ -106,7 +109,19 @@
 
   // ------------------------------------------------------------------ opciones configuradas por la administración
   function claveOpciones(ruta) { return ruta.split(".").filter((p) => !/^\d+$/.test(p)).join("."); }
-  function confOpciones(ruta) { return (INFO.opciones || {})[claveOpciones(ruta)] || null; }
+  function confOpciones(ruta) {
+    const conf = (INFO.opciones || {})[claveOpciones(ruta)];
+    if (conf) return conf;
+    // Opciones que trae la definición del campo (ej. observaciones del hospital)
+    const def = defDeRuta(ruta);
+    return def && def.sugeridas ? { opciones: def.sugeridas, ayuda: "" } : null;
+  }
+  function defDeRuta(ruta) {
+    const p = ruta.split(".");
+    const c = F.campos.find((x) => x.id === p[0]);
+    if (!c) return null;
+    return p.length >= 3 && c.columnas ? c.columnas.find((x) => x.id === p[2]) || null : c;
+  }
   const quitarVineta = (l) => l.replace(/^\s*[•\-]\s*/, "").trim();
   function opcionMarcada(tipo, valor, opcion) {
     const v = String(valor || "");
@@ -157,7 +172,19 @@
       case "ubicacion": return controlUbicacion(valor, ruta);
       case "numero": return `<input type="number" inputmode="numeric" ${attrs} value="${esc(valor)}">`;
       case "fechahora": return `<div style="display:flex;gap:6px"><input type="datetime-local" ${attrs} data-tipo="fechahora" value="${esc(aLocalInput(valor))}">${SOLO_LECTURA ? "" : `<button type="button" class="btn btn-borde btn-chico" data-ahora="${esc(ruta)}" title="Poner fecha y hora actual">Ahora</button>`}</div>`;
-      case "seleccion": return `<select ${attrs}><option value="">— Elegir —</option>${(c.opciones || []).map((o) => `<option ${o === valor ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      case "hospital": return controlHospital(c, valor, ruta);
+      case "persona": return controlPersona(valor, ruta);
+      case "seleccion": {
+        // Opciones según otra columna del mismo renglón (ej. Tipo según la Clase)
+        let ops = c.opciones || [];
+        if (c.opcionesSegun) {
+          const p = ruta.split(".");
+          const otra = leerRuta(`${p[0]}.${p[1]}.${c.opcionesSegun.columna}`);
+          ops = c.opcionesSegun.mapa[otra] || [];
+          if (!ops.length) return `<select ${attrs} disabled><option value="">Primero elige la clase</option></select>`;
+        }
+        return `<select ${attrs}><option value="">— Elegir —</option>${ops.map((o) => `<option ${o === valor ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      }
       default: return `<input type="text" ${attrs} ${lista} value="${esc(valor)}" autocomplete="off">${chipsHTML(c, valor, ruta)}`;
     }
   }
@@ -408,12 +435,20 @@
   function campoHTML(c) {
     const ancho = c.ancho === "medio" ? "f-medio" : c.ancho === "tercio" ? "f-tercio" : "f-completo";
     if (c.tipo === "aviso") return `<div class="f-aviso">${esc(c.etiqueta)}</div>`;
+    if (c.autoSistema === "periodo") {
+      const n = F.campos.some((x) => x.finPeriodo) ? INFO.asignacion.periodo || 1 : INFO.incidente.periodoActual || 1;
+      return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${n}" disabled><small class="ayuda">Lo pone el sistema.</small></label>`;
+    }
+    if (c.autoSistema === "inicioPeriodo") return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(DATOS.fechaPrep ? SCI.fecha(DATOS.fechaPrep) : "Se registra al abrir")}" disabled><small class="ayuda">Igual a la fecha y hora de preparación.</small></label>`;
+    if (c.finPeriodo) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span>${controlSimple(c, DATOS[c.id] ?? "", c.id)}<small class="ayuda">${SOLO_LECTURA ? "" : "Si lo dejas vacío, se pone sola al terminar el formulario."}</small></label>`;
     if (c.auto) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(valorAuto(c))}" disabled></label>`;
     if (c.autoApertura) return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span><input type="text" value="${esc(DATOS[c.id] ? SCI.fecha(DATOS[c.id]) : "Se registra al abrir")}" disabled><small class="ayuda">🕒 Se registró sola cuando abriste esta sección.</small></label>`;
     if (c.tipo === "ubicacion") return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${controlUbicacion(DATOS[c.id], c.id)}</div>`;
     const v = DATOS[c.id];
 
     if (c.tipo === "lista") return listaHTML(c, ancho);
+    if (c.tipo === "desde201") return desde201HTML(c, ancho);
+    if (c.tipo === "clima") return climaHTML(c, ancho);
     if (c.tipo === "plan") return planHTML(c, ancho);
     if (c.tipo === "casillas") {
       const marcadas = Array.isArray(v) ? v : [];
@@ -678,6 +713,149 @@
     cambio();
   }
 
+  // ------------------------------------------------------------------ persona del organigrama (ej. SCI-211 ¿quién solicitó?)
+  function controlPersona(valor, ruta) {
+    const gente = (INFO.organigrama || []).filter((e) => e.nombre).map((e) => `${e.nombre} (${e.puesto}${e.etiqueta ? " — " + e.etiqueta : ""})`);
+    const enLista = gente.includes(valor);
+    const dis = SOLO_LECTURA ? "disabled" : "";
+    return `<select data-persona="${esc(ruta)}" ${dis}><option value="">— Elegir del organigrama —</option>
+        ${gente.map((g) => `<option ${g === valor ? "selected" : ""}>${esc(g)}</option>`).join("")}
+        <option value="__otro" ${valor && !enLista ? "selected" : ""}>Otra persona (escribir)</option></select>
+      <input type="text" class="${valor && !enLista ? "" : "oculto"}" style="margin-top:6px" placeholder="Nombre y puesto" data-ruta="${esc(ruta)}" value="${esc(enLista ? "" : valor)}" ${dis} autocomplete="off">`;
+  }
+  function elegirPersona(sel) {
+    const ruta = sel.dataset.persona;
+    const input = sel.nextElementSibling;
+    const otro = sel.value === "__otro";
+    asignarRuta(ruta, otro ? "" : sel.value);
+    input.value = "";
+    input.classList.toggle("oculto", !otro);
+    if (otro) input.focus();
+    cambio();
+  }
+
+  // ------------------------------------------------------------------ SCI-206: hospitales de la zona
+  // Se elige el nombre y se llenan solos ubicación, responsable, servicios y observaciones.
+  function controlHospital(c, valor, ruta) {
+    const lista = c.hospitales || [];
+    const mun = INFO.incidente.delegacion;
+    const orden = [mun, ...((c.vecinos || {})[mun] || [])];
+    const enCatalogo = lista.some((h) => h.nombre === valor);
+    const grupo = (titulo, hs) => hs.length ? `<optgroup label="${esc(titulo)}">${hs.map((h) => `<option value="${esc(h.id)}" ${h.nombre === valor ? "selected" : ""}>${esc(h.nombre)}</option>`).join("")}</optgroup>` : "";
+    const otros = lista.filter((h) => !orden.includes(h.municipio));
+    const dis = SOLO_LECTURA ? "disabled" : "";
+    return `<select data-hospital="${esc(ruta)}" ${dis}>
+        <option value="">— Elegir hospital —</option>
+        ${orden.map((m, i) => grupo(i === 0 ? `${m} (municipio del reporte)` : m, lista.filter((h) => h.municipio === m))).join("")}
+        ${grupo("Otros municipios", otros)}
+        <option value="__otro" ${valor && !enCatalogo ? "selected" : ""}>Otro (escribir nombre)</option>
+      </select>
+      <input type="text" class="${valor && !enCatalogo ? "" : "oculto"}" style="margin-top:6px" placeholder="Nombre del hospital" data-ruta="${esc(ruta)}" value="${esc(enCatalogo ? "" : valor)}" ${dis} autocomplete="off">`;
+  }
+  async function elegirHospital(sel) {
+    const ruta = sel.dataset.hospital;            // ej. hospitales.0.nombre
+    const base = ruta.split(".").slice(0, 2).join(".");
+    const c = defDeRuta(ruta);
+    const input = sel.nextElementSibling;
+    if (sel.value === "__otro" || !sel.value) {
+      asignarRuta(ruta, "");
+      input.value = "";
+      input.classList.toggle("oculto", sel.value !== "__otro");
+      if (sel.value === "__otro") input.focus();
+      cambio();
+      return;
+    }
+    const h = (c.hospitales || []).find((x) => x.id === sel.value);
+    if (!h) return;
+    asignarRuta(ruta, h.nombre);
+    asignarRuta(base + ".ubicacion", { texto: h.direccion });
+    asignarRuta(base + ".responsable", `Dirección del hospital / Jefatura de Urgencias · Tel. ${h.telefono || "por confirmar"}`);
+    asignarRuta(base + ".servicio", h.servicios);
+    asignarRuta(base + ".observaciones", h.obs);
+    pintarConservandoScroll();
+    cambio();
+    // Punto en el mapa a partir de la dirección (sin coordenadas inventadas)
+    if (/confirmar/i.test(h.direccion)) return;
+    try {
+      const q = h.direccion.replace(/\(.*?\)/g, "");
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&viewbox=-118.6,33.0,-112.5,27.9&bounded=1&q=${encodeURIComponent(h.nombre + ", " + h.municipio + ", Baja California")}`);
+      let res = r.ok ? await r.json() : [];
+      if (!res.length) {
+        const r2 = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&viewbox=-118.6,33.0,-112.5,27.9&bounded=1&q=${encodeURIComponent(q)}`);
+        res = r2.ok ? await r2.json() : [];
+      }
+      if (res.length && leerRuta(ruta) === h.nombre) fijarPunto(base + ".ubicacion", { lat: Number(res[0].lat), lng: Number(res[0].lon), origen: "busqueda" }, false, true, h.direccion);
+    } catch { /* sin internet: queda la dirección escrita */ }
+  }
+
+  // ------------------------------------------------------------------ SCI-202 punto 11: sale del SCI-201
+  function desde201HTML(c, ancho) {
+    const v = DATOS[c.id] && typeof DATOS[c.id] === "object" ? DATOS[c.id] : { extra: typeof DATOS[c.id] === "string" ? DATOS[c.id] : "" };
+    DATOS[c.id] = v;
+    const base = INFO.desde201?.seguridad || "";
+    return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>
+      <div class="desde201">${base ? esc(base) : `<span class="ayuda">El SCI-201 todavía no tiene amenazas ni mensaje de seguridad. Aparecerán aquí solos cuando el Comandante los llene.</span>`}</div>
+      <small class="ayuda">Viene del SCI-201 (amenazas presentes y mensaje general de seguridad). Se actualiza solo.</small>
+      ${SOLO_LECTURA ? (v.extra ? `<div class="desde201" style="margin-top:6px">${esc(v.extra)}</div>` : "")
+        : otroHTML(`<label class="campo" style="margin-top:8px"><span>Mensaje adicional para este periodo</span><textarea rows="2" data-ruta="${esc(c.id)}.extra">${esc(v.extra || "")}</textarea></label>`, v.extra, "+ Agregar un mensaje para este periodo")}
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ SCI-202 punto 12: clima automático (Open-Meteo, sin llave)
+  const CLIMA_WMO = { 0: "Despejado", 1: "Mayormente despejado", 2: "Parcialmente nublado", 3: "Nublado", 45: "Niebla", 48: "Niebla con escarcha", 51: "Llovizna ligera", 53: "Llovizna", 55: "Llovizna intensa", 56: "Llovizna helada", 57: "Llovizna helada intensa", 61: "Lluvia ligera", 63: "Lluvia", 65: "Lluvia intensa", 66: "Lluvia helada", 67: "Lluvia helada intensa", 71: "Nevada ligera", 73: "Nevada", 75: "Nevada intensa", 77: "Granizo fino", 80: "Chubascos ligeros", 81: "Chubascos", 82: "Chubascos fuertes", 85: "Chubascos de nieve", 86: "Chubascos de nieve fuertes", 95: "Tormenta eléctrica", 96: "Tormenta con granizo", 99: "Tormenta fuerte con granizo" };
+  const rumbo = (g) => ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round((((g % 360) + 360) % 360) / 45) % 8];
+  function climaHTML(c, ancho) {
+    const v = typeof DATOS[c.id] === "string" ? DATOS[c.id] : "";
+    return `<div class="campo ${ancho}" style="margin-bottom:14px" data-clima="${esc(c.id)}"><span class="campo-titulo">${esc(c.etiqueta)}</span>
+      <textarea rows="6" data-ruta="${esc(c.id)}" ${SOLO_LECTURA ? "disabled" : ""} placeholder="Consultando el clima…">${esc(v)}</textarea>
+      ${SOLO_LECTURA ? "" : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+        <button type="button" class="btn btn-borde btn-chico" data-clima-actualizar="${esc(c.id)}">Actualizar clima ahora</button>
+        <button type="button" class="btn btn-borde btn-chico" data-clima-gps="${esc(c.id)}">Usar mi ubicación</button>
+        <small class="ayuda" data-clima-estado="${esc(c.id)}">Se consulta solo al abrir el formulario, con la ubicación del incidente.</small></div>`}
+    </div>`;
+  }
+  function puntoClima() {
+    const co = INFO.desde201?.coordenadas;
+    if (co && Number.isFinite(co.lat)) return { lat: co.lat, lng: co.lng, origen: co.origen };
+    const centro = CENTROS[INFO.incidente.delegacion];
+    return centro ? { lat: centro[0], lng: centro[1], origen: "Centro de " + INFO.incidente.delegacion } : null;
+  }
+  async function consultarClima(id, punto) {
+    const estado = document.querySelector(`[data-clima-estado="${CSS.escape(id)}"]`);
+    const caja = document.querySelector(`[data-clima="${CSS.escape(id)}"] textarea`);
+    punto = punto || puntoClima();
+    if (!punto) { if (estado) estado.textContent = "No hay ubicación: toca «Usar mi ubicación»."; return; }
+    if (estado) estado.textContent = "Consultando clima…";
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${punto.lat.toFixed(4)}&longitude=${punto.lng.toFixed(4)}`
+        + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+        + "&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,uv_index_max&timezone=America%2FTijuana&forecast_days=2";
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("sin respuesta");
+      const d = await r.json();
+      const a = d.current;
+      const ahora = Date.now();
+      const prox = (d.hourly.time || []).map((t, i) => ({ t: new Date(t).getTime(), p: d.hourly.precipitation_probability[i] })).filter((x) => x.t >= ahora - 3600e3 && x.t <= ahora + 12 * 3600e3);
+      const lluvia = prox.length ? Math.max(...prox.map((x) => x.p ?? 0)) : null;
+      const texto = [
+        `Consultado el ${SCI.fecha(new Date())} · ${punto.origen} (${punto.lat.toFixed(4)}, ${punto.lng.toFixed(4)}).`,
+        `Ahora: ${CLIMA_WMO[a.weather_code] || "—"}, ${Math.round(a.temperature_2m)} °C (sensación ${Math.round(a.apparent_temperature)} °C), humedad ${a.relative_humidity_2m} %, viento ${Math.round(a.wind_speed_10m)} km/h del ${rumbo(a.wind_direction_10m)}${a.wind_gusts_10m ? `, ráfagas ${Math.round(a.wind_gusts_10m)} km/h` : ""}.`,
+        `Próximas 12 h: probabilidad de lluvia de hasta ${lluvia ?? "—"} %. Hoy: máx. ${Math.round(d.daily.temperature_2m_max[0])} °C / mín. ${Math.round(d.daily.temperature_2m_min[0])} °C, índice UV máx. ${Math.round(d.daily.uv_index_max[0] ?? 0)}.`,
+        "Fuente: Open-Meteo.",
+      ].join("\n");
+      DATOS[id] = texto;
+      if (caja) caja.value = texto;
+      if (estado) estado.textContent = "Clima actualizado.";
+      cambio();
+    } catch {
+      if (estado) estado.textContent = "No se pudo consultar el clima (sin internet). Puedes escribirlo a mano.";
+    }
+  }
+  function climaAlAbrir() {
+    if (SOLO_LECTURA) return;
+    for (const c of F.campos.filter((x) => x.tipo === "clima")) if (!String(DATOS[c.id] || "").trim()) consultarClima(c.id);
+  }
+
   // El campo "Otro" queda escondido tras un botón (se ve solo si ya tiene algo)
   function otroHTML(html, valor, textoBoton) {
     if (String(valor || "").trim()) return html;
@@ -694,10 +872,11 @@
     if (c.tipo === "lista") return !!(v && typeof v === "object" ? ((v.sel || []).length || String(v.otro || "").trim() || String(v.detalle || "").trim()) : String(v || "").trim());
     if (c.tipo === "plan") return !!(v && typeof v === "object" ? ((v.items || []).length || String(v.otro || "").trim()) : String(v || "").trim());
     if (c.tipo === "imagen" && c.id === "organigrama" && INFO.organigramaImagen) return true;
+    if (c.tipo === "desde201") return !!(INFO.desde201?.seguridad || (v && String(v.extra || "").trim()));
     return v !== undefined && v !== null && String(v).trim() !== "";
   }
   function estadoBloque(b) {
-    const campos = b.campos.map(campoDe).filter((c) => c && c.tipo !== "aviso" && !c.auto && !c.autoApertura);
+    const campos = b.campos.map(campoDe).filter((c) => c && c.tipo !== "aviso" && !c.auto && !c.autoApertura && !c.autoSistema);
     const llenos = campos.filter((c) => campoLleno(c, DATOS[c.id])).length;
     return { total: campos.length, llenos, completo: llenos === campos.length };
   }
@@ -821,13 +1000,23 @@
     const el = e.target;
     if (SOLO_LECTURA) return;
     if (el.dataset.listaOp) { marcarOpcionLista(el); return; }
+    if (el.dataset.hospital) { elegirHospital(el); return; }
+    if (el.dataset.persona) { elegirPersona(el); return; }
     if (el.dataset.planOp) { cambiarPlan(campoDe(el.dataset.planOp), el.value, el.checked); return; }
     if (el.dataset.casilla) {
       const id = el.dataset.casilla;
       DATOS[id] = [...document.querySelectorAll(`[data-casilla="${CSS.escape(id)}"]:checked`)].map((x) => x.value);
       cambio();
     }
-    if (el.dataset.ruta && el.tagName === "SELECT") { asignarRuta(el.dataset.ruta, el.value); cambio(); }
+    if (el.dataset.ruta && el.tagName === "SELECT") {
+      asignarRuta(el.dataset.ruta, el.value);
+      // Si otra columna depende de esta (Tipo según Clase), se limpia y se vuelve a dibujar
+      const p = el.dataset.ruta.split(".");
+      const tabla = p.length === 3 ? F.campos.find((x) => x.id === p[0]) : null;
+      const dependientes = tabla ? (tabla.columnas || []).filter((col) => col.opcionesSegun && col.opcionesSegun.columna === p[2]) : [];
+      if (dependientes.length) { for (const col of dependientes) asignarRuta(`${p[0]}.${p[1]}.${col.id}`, ""); pintarConservandoScroll(); }
+      cambio();
+    }
     if (el.dataset.imagen) await subirImagen(el.dataset.imagen, el.files[0]);
   });
   document.addEventListener("click", (e) => {
@@ -846,6 +1035,13 @@
     if (b.dataset.chip) { tocarChip(b); return; }
     if (b.dataset.otroMostrar) { const caja = b.nextElementSibling; caja.classList.remove("oculto"); b.remove(); caja.querySelector("input,textarea")?.focus(); return; }
     if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
+    if (b.dataset.climaActualizar) { consultarClima(b.dataset.climaActualizar); return; }
+    if (b.dataset.climaGps) {
+      const id = b.dataset.climaGps;
+      if (!navigator.geolocation) { SCI.aviso("Este teléfono no permite usar la ubicación."); return; }
+      navigator.geolocation.getCurrentPosition((p) => consultarClima(id, { lat: p.coords.latitude, lng: p.coords.longitude, origen: "Ubicación del teléfono" }), () => SCI.aviso("No se pudo obtener tu ubicación."), { enableHighAccuracy: true, timeout: 15000 });
+      return;
+    }
     if (b.dataset.planQuitar) { cambiarPlan(campoDe(b.dataset.planQuitar), b.dataset.pid, false); return; }
     if (b.dataset.grupoAbrir) {
       // Un grupo abierto a la vez, para que el cuadro quede pequeño
@@ -867,7 +1063,10 @@
     }
     if (b.dataset.filaAgregar) {
       const id = b.dataset.filaAgregar;
-      DATOS[id] = [...(Array.isArray(DATOS[id]) ? DATOS[id] : []), {}];
+      // Columnas que se llenan con la hora actual al agregar el renglón
+      const nueva = {};
+      for (const col of campoDe(id)?.columnas || []) if (col.ahoraAlAgregar) nueva[col.id] = new Date().toISOString();
+      DATOS[id] = [...(Array.isArray(DATOS[id]) ? DATOS[id] : []), nueva];
       pintarConservandoScroll();
       cambio();
       const cont = document.querySelector(`[data-tabla="${CSS.escape(id)}"]`);

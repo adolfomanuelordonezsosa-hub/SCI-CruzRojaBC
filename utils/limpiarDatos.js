@@ -19,8 +19,14 @@ function valorCampo(campo, v) {
       return v === "" || v === null || v === undefined || isNaN(Number(v)) ? "" : Number(v);
     case "casillas":
       return Array.isArray(v) ? v.filter((x) => (campo.opciones || []).includes(x)) : [];
-    case "seleccion":
-      return (campo.opciones || []).includes(v) ? v : "";
+    case "seleccion": {
+      // Opciones que dependen de otra columna (ej. Tipo según la Clase en el SCI-211)
+      const validas = campo.opcionesSegun ? Object.values(campo.opcionesSegun.mapa).flat() : campo.opciones || [];
+      return validas.includes(v) ? v : "";
+    }
+    case "persona":
+    case "hospital":
+      return texto(v, 200);
     case "firma": {
       if (!v || typeof v !== "object") return { nombre: "", trazo: "" };
       const trazo = typeof v.trazo === "string" && v.trazo.startsWith("data:image/png;base64,") && v.trazo.length < 400000 ? v.trazo : "";
@@ -62,6 +68,8 @@ function valorCampo(campo, v) {
       }
       return { items, otro: texto(x.otro, 2000) };
     }
+    case "desde201":
+      return { extra: texto(v && typeof v === "object" ? v.extra : v, 1500) };
     case "imagen":
       return typeof v === "string" && v.startsWith("/uploads/") ? v.slice(0, 300) : "";
     case "tabla": {
@@ -82,7 +90,7 @@ function limpiarDatos(codigo, datos) {
   const salida = {};
   if (!f || !datos || typeof datos !== "object") return salida;
   for (const campo of f.campos) {
-    if (campo.tipo === "aviso" || campo.auto || campo.autoApertura) continue;
+    if (campo.tipo === "aviso" || campo.auto || campo.autoApertura || campo.autoSistema) continue;
     if (datos[campo.id] === undefined) continue;
     salida[campo.id] = valorCampo(campo, datos[campo.id]);
   }

@@ -7,7 +7,7 @@ const Sesion = require("../models/Sesion");
 const Catalogo = require("../models/Catalogo");
 const OpcionesCampo = require("../models/OpcionesCampo");
 const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/auth");
-const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, camposConfigurables } = require("../config/formularios");
+const { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, camposConfigurables, esPeriodico } = require("../config/formularios");
 const { tokenAleatorio, prefijoDelegacion } = require("../utils/seguridad");
 const fs = require("fs");
 const path = require("path");
@@ -58,6 +58,8 @@ function resumenAsignacion(a, req, incluirDatos = false) {
     enlace: enlaceLlenado(req, a.token),
     nodoOrganigrama: a.nodoOrganigrama || "",
     area: a.area || "",
+    periodo: a.periodo || 1,
+    periodico: esPeriodico(a.formulario),
     ...(incluirDatos ? { datos: a.datos } : {}),
   };
 }
@@ -229,6 +231,7 @@ router.get("/incidentes/:id", async (req, res, next) => {
       victimasLista: inc.victimas,
       organigrama: inc.organigrama || [],
       staffActivo: inc.staffActivo,
+      periodoActual: inc.periodoActual || 1,
       organigramaImagen: inc.organigramaImagen || "",
       organigramaFirma: inc.organigramaFirma || "",
       bitacora: inc.bitacora.slice(-100).reverse(),
@@ -301,10 +304,11 @@ router.post("/incidentes/:id/asignaciones", async (req, res, next) => {
     if (!inc) return;
     const f = obtenerFormulario(req.body.formulario);
     if (!f) return res.status(400).json({ error: "Formulario no válido." });
-    if (!f.multiple && inc.asignaciones.some((a) => a.formulario === f.codigo)) {
+    const periodo = esPeriodico(f.codigo) ? inc.periodoActual || 1 : 1;
+    if (!f.multiple && inc.asignaciones.some((a) => a.formulario === f.codigo && (a.periodo || 1) === periodo)) {
       return res.status(400).json({ error: `${f.codigo} ya está en este reporte (solo se permite uno).` });
     }
-    inc.asignaciones.push(nuevaAsignacion(req.body));
+    inc.asignaciones.push({ ...nuevaAsignacion(req.body), periodo });
     anotar(inc, req, `Agregó la sección ${f.codigo}${req.body.etiqueta ? " — " + req.body.etiqueta : ""}`);
     await inc.save();
     const a = inc.asignaciones[inc.asignaciones.length - 1];
@@ -365,6 +369,31 @@ router.get("/incidentes/:id/asignaciones/:aid/qr", async (req, res, next) => {
     if (!a) return res.status(404).json({ error: "Sección no encontrada." });
     const png = await QRCode.toBuffer(enlaceLlenado(req, a.token), { width: 600, margin: 2, errorCorrectionLevel: "M" });
     res.type("png").send(png);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- periodo operacional
+// Inicia el siguiente periodo: se crean de nuevo los formularios que van por
+// periodo (202, 204, 205, 206, 214) con los mismos responsables y su QR
+// nuevo. Los del periodo anterior se quedan como están (y si no tenían hora
+// de fin, se les pone la hora actual).
+router.post("/incidentes/:id/periodo", async (req, res, next) => {
+  try {
+    const inc = await cargarIncidente(req, res);
+    if (!inc) return;
+    if (inc.estado !== "activo") return res.status(400).json({ error: "El reporte está cerrado." });
+    const anterior = inc.periodoActual || 1;
+    const nuevo = anterior + 1;
+    const ahora = new Date().toISOString();
+    const delAnterior = inc.asignaciones.filter((a) => esPeriodico(a.formulario) && (a.periodo || 1) === anterior);
+    for (const a of delAnterior) {
+      if (!a.datos?.periodoFin) { a.datos = { ...(a.datos || {}), periodoFin: ahora }; a.markModified("datos"); }
+      inc.asignaciones.push({ ...nuevaAsignacion({ formulario: a.formulario, etiqueta: a.etiqueta, responsable: a.responsable, nodoOrganigrama: a.nodoOrganigrama, area: a.area }), periodo: nuevo });
+    }
+    inc.periodoActual = nuevo;
+    anotar(inc, req, `Inició el periodo operacional ${nuevo} (${delAnterior.length} formulario(s) nuevos con su QR)`);
+    await inc.save();
+    res.json({ periodo: nuevo, creados: delAnterior.length });
   } catch (err) { next(err); }
 });
 

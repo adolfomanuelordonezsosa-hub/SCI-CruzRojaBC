@@ -18,6 +18,8 @@
 //    ubicacion  -> descripción + punto en el mapa (GPS del celular o búsqueda)
 //    lista      -> recuadro que despliega una lista de opciones por grupos
 //                  (ver config/evaluacionInicial.js), con "Otro"
+//    desde201   -> texto que sale solo del SCI-201 (más un agregado opcional)
+//    clima      -> pronóstico del tiempo consultado al abrir (Open-Meteo)
 //    plan       -> objetivos → estrategias → tácticas encadenados
 //                  (ver config/planOperativo.js)
 //
@@ -32,15 +34,46 @@
 
 const EVAL = require("./evaluacionInicial");
 const PLAN = require("./planOperativo");
+const HOSP = require("./hospitalesBC");
 
 const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
 // La fecha/hora de preparación se registra SOLA la primera vez que el
 // responsable abre su QR (cada sección tiene la suya) y no se puede editar.
 const FECHA_PREP = (n) => ({ id: "fechaPrep", etiqueta: n ? `${n}. Fecha y hora de preparación` : "Fecha y hora de preparación", tipo: "fechahora", autoApertura: true, ancho: "medio" });
+// Periodo operacional: el número lo pone el sistema (1, y sube cuando la
+// administración inicia un nuevo periodo); el inicio es la misma fecha y hora
+// de preparación; el fin lo eligen o se pone solo al terminar el formulario.
 const PERIODO = (a, b, c) => [
-  { id: "periodo", etiqueta: `${a}. Periodo Operacional No.`, tipo: "numero", ancho: "tercio" },
-  { id: "periodoInicio", etiqueta: `${b}. Fecha/Hora inicio del periodo`, tipo: "fechahora", ancho: "tercio" },
-  { id: "periodoFin", etiqueta: `${c}. Fecha/Hora fin del periodo`, tipo: "fechahora", ancho: "tercio" },
+  { id: "periodo", etiqueta: `${a}. Periodo Operacional No.`, tipo: "numero", ancho: "tercio", autoSistema: "periodo" },
+  { id: "periodoInicio", etiqueta: `${b}. Fecha/Hora inicio del periodo`, tipo: "fechahora", ancho: "tercio", autoSistema: "inicioPeriodo" },
+  { id: "periodoFin", etiqueta: `${c}. Fecha/Hora fin del periodo`, tipo: "fechahora", ancho: "tercio", finPeriodo: true },
+];
+
+// Instituciones que suelen participar en incidentes en Baja California
+const INSTITUCIONES = [
+  "Cruz Roja Mexicana", "Bomberos", "Protección Civil Municipal", "Protección Civil Estatal",
+  "Policía Municipal", "Policía Estatal", "Guardia Nacional", "SEDENA", "SEMAR",
+  "IMSS-Bienestar / Secretaría de Salud", "IMSS", "ISSSTE", "Ambulancias privadas",
+  "Grupo voluntario de rescate", "Otra",
+];
+// SCI-211: clase de recurso y, según la clase, su tipo
+const CLASES_211 = {
+  "Ambulancia": ["Urgencias básicas", "Urgencias avanzadas", "Terapia intensiva", "Traslado", "Otro"],
+  "Unidad de rescate": ["Rescate urbano", "Rescate acuático", "Rescate en montaña / alturas", "Materiales peligrosos", "Otro"],
+  "Personal": ["Recurso simple", "Equipo de intervención", "Fuerza de tarea", "Otro"],
+  "Vehículo de apoyo": ["Pick-up", "Camión de carga", "Unidad de mando / comunicaciones", "Vehículo todo terreno", "Otro"],
+  "Equipo de comunicaciones": ["Radio portátil", "Radio base", "Repetidor", "Teléfono satelital", "Otro"],
+  "Equipo e insumos médicos": ["Botiquín / kit de trauma", "Oxígeno", "Camillas", "Insumos de triage", "Otro"],
+  "Agua, víveres y abrigo": ["Agua", "Víveres", "Cobijas", "Kits de higiene", "Otro"],
+  "Otro": ["Otro"],
+};
+// SCI-214: eventos más comunes (se tocan para agregarlos)
+const EVENTOS_214 = [
+  "Llegada al incidente", "Reporte de situación al Puesto de Comando", "Reunión de planificación / briefing",
+  "Asignación de tareas al personal", "Inicio de triage", "Instalación del ACV", "Paciente trasladado a hospital",
+  "Solicitud de recursos adicionales", "Llegada de recursos solicitados", "Cambio de turno / relevo",
+  "Lesión o incidente del personal", "Cambio en las condiciones de seguridad", "Comunicación con Centro Regulador / C5",
+  "Desmovilización de recursos", "Retiro del incidente",
 ];
 
 const FORMULARIOS = [
@@ -90,8 +123,10 @@ const FORMULARIOS = [
           { id: "asignacion", etiqueta: "10. Asignación / Ubicación", tipo: "texto" },
         ],
       },
-      { id: "mensajeSeguridad", etiqueta: "11. Mensaje general de seguridad de acuerdo a las amenazas identificadas", tipo: "area" },
-      { id: "pronostico", etiqueta: "12. Pronóstico del tiempo", tipo: "area" },
+      // Sale solo del SCI-201 (amenazas + mensaje de seguridad); se puede agregar algo para este periodo
+      { id: "mensajeSeguridad", etiqueta: "11. Mensaje general de seguridad de acuerdo a las amenazas identificadas", tipo: "desde201" },
+      // Se consulta solo al abrir el formulario, con la ubicación del incidente
+      { id: "pronostico", etiqueta: "12. Pronóstico del tiempo", tipo: "clima" },
       { id: "firmaPrepara", etiqueta: "13. Preparado por Jefe de Planificación (nombre y firma)", tipo: "firma", ancho: "medio", firmaDe: "JSP" },
       { id: "firmaAprueba", etiqueta: "14. Aprobado por Comandante del Incidente (firma)", tipo: "firma", ancho: "medio", firmaDe: "CI" },
     ],
@@ -158,9 +193,7 @@ const FORMULARIOS = [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       FECHA_PREP(2),
       { id: "preparaNombre", etiqueta: "3. Nombre y posición de quien prepara", tipo: "texto", sugerirDe: "responsable+posicion" },
-      { id: "periodo", etiqueta: "4. Periodo Operacional No.", tipo: "numero", ancho: "tercio" },
-      { id: "periodoInicio", etiqueta: "5. Fecha/Hora inicio", tipo: "fechahora", ancho: "tercio" },
-      { id: "periodoFin", etiqueta: "6. Fecha/Hora fin", tipo: "fechahora", ancho: "tercio" },
+      ...PERIODO(4, 5, 6),
       {
         id: "instalaciones", etiqueta: "A. Instalaciones de asistencia médica en el incidente (UM)", tipo: "tabla",
         columnas: [
@@ -174,11 +207,12 @@ const FORMULARIOS = [
       {
         id: "hospitales", etiqueta: "C. Hospitales de potencial derivación de víctimas", tipo: "tabla",
         columnas: [
-          { id: "nombre", etiqueta: "17. Nombre hospital", tipo: "texto", catalogo: "hospitales" },
+          // Se elige el hospital (los del municipio del reporte primero) y lo demás se llena solo
+          { id: "nombre", etiqueta: "17. Nombre hospital", tipo: "hospital", hospitales: HOSP.HOSPITALES, vecinos: HOSP.VECINOS },
           { id: "ubicacion", etiqueta: "18. Ubicación geográfica", tipo: "ubicacion" },
           { id: "responsable", etiqueta: "19. Responsable y contacto", tipo: "texto" },
           { id: "servicio", etiqueta: "20. Tipo de servicio disponible", tipo: "texto" },
-          { id: "observaciones", etiqueta: "21. Observaciones", tipo: "texto" },
+          { id: "observaciones", etiqueta: "21. Observaciones", tipo: "area", sugeridas: HOSP.OBS_HOSPITAL },
         ],
       },
       { id: "notas", etiqueta: "22. Notas adicionales", tipo: "area" },
@@ -224,15 +258,15 @@ const FORMULARIOS = [
       {
         id: "recursos", etiqueta: "Control de recursos (personal y equipamiento)", tipo: "tabla",
         columnas: [
-          { id: "solicito", etiqueta: "1. Solic. ¿por quién?", tipo: "texto" },
-          { id: "fechaSol", etiqueta: "2. Fecha/Hora sol.", tipo: "fechahora" },
-          { id: "clase", etiqueta: "3. Clase", tipo: "texto" },
-          { id: "tipo", etiqueta: "4. Tipo", tipo: "texto" },
+          { id: "solicito", etiqueta: "1. Solic. ¿por quién?", tipo: "persona" },
+          { id: "fechaSol", etiqueta: "2. Fecha/Hora sol.", tipo: "fechahora", ahoraAlAgregar: true },
+          { id: "clase", etiqueta: "3. Clase", tipo: "seleccion", opciones: Object.keys(CLASES_211) },
+          { id: "tipo", etiqueta: "4. Tipo", tipo: "seleccion", opcionesSegun: { columna: "clase", mapa: CLASES_211 } },
           { id: "arribo", etiqueta: "5. Arribo real", tipo: "fechahora" },
-          { id: "institucion", etiqueta: "6. Institución", tipo: "texto" },
-          { id: "matricula", etiqueta: "7. Matrícula", tipo: "texto", catalogo: "unidades" },
+          { id: "institucion", etiqueta: "6. Institución", tipo: "seleccion", opciones: INSTITUCIONES },
+          { id: "matricula", etiqueta: "7. Matrícula / No. económico", tipo: "texto", catalogo: "unidades" },
           { id: "personal", etiqueta: "8. No. pers.", tipo: "numero" },
-          { id: "estado", etiqueta: "Estado", tipo: "seleccion", opciones: ["Disponible", "No disponible", "Asignado"] },
+          { id: "estado", etiqueta: "Estado", tipo: "seleccion", opciones: ["Disponible", "Asignado", "No disponible"] },
           { id: "desmovilizado", etiqueta: "Desmovilizado (¿por quién? / fecha-hora)", tipo: "texto" },
         ],
       },
@@ -251,13 +285,13 @@ const FORMULARIOS = [
       ...PERIODO(3, 4, 5),
       { id: "personaCargo", etiqueta: "6. Nombre de persona a cargo", tipo: "texto", ancho: "tercio", sugerirDe: "responsable" },
       { id: "posicion", etiqueta: "7. Posición", tipo: "texto", ancho: "tercio", sugerirDe: "responsable.posicion" },
-      { id: "institucion", etiqueta: "Institución a la que pertenece", tipo: "texto", ancho: "tercio" },
+      { id: "institucion", etiqueta: "Institución a la que pertenece", tipo: "seleccion", opciones: INSTITUCIONES, ancho: "tercio", porDefecto: "Cruz Roja Mexicana" },
       { id: "personalAsignado", etiqueta: "8. Lista de personal asignado", tipo: "area" },
       {
         id: "eventos", etiqueta: "9. Registro cronológico de actividades / eventos principales", tipo: "tabla",
         columnas: [
-          { id: "hora", etiqueta: "Hora", tipo: "fechahora" },
-          { id: "evento", etiqueta: "Eventos principales / decisiones / acciones tomadas", tipo: "area" },
+          { id: "hora", etiqueta: "Hora", tipo: "fechahora", ahoraAlAgregar: true },
+          { id: "evento", etiqueta: "Eventos principales / decisiones / acciones tomadas", tipo: "area", sugeridas: EVENTOS_214 },
         ],
       },
       { id: "firmaPrepara", etiqueta: "10. Preparado por (nombres, apellidos, firma y posición)", tipo: "firma", firmaDe: "responsable" },
@@ -271,7 +305,7 @@ const FORMULARIOS = [
     campos: [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       FECHA_PREP(2),
-      { id: "periodo", etiqueta: "3. Periodo Operacional No.", tipo: "numero", ancho: "medio" },
+      { id: "periodo", etiqueta: "3. Periodo Operacional No.", tipo: "numero", ancho: "medio", autoSistema: "periodo" },
       { id: "conclusion", etiqueta: "4. Tiempo estimado de conclusión", tipo: "fechahora", ancho: "medio" },
       { id: "avisoAbandono", tipo: "aviso", etiqueta: "¡NINGÚN RECURSO ABANDONA LA ESCENA SIN AUTORIZACIÓN!" },
       {
@@ -391,7 +425,7 @@ function ubicacionLlena(v) {
 function calcularAvance(codigo, datos = {}) {
   const f = obtenerFormulario(codigo);
   if (!f) return 0;
-  const campos = f.campos.filter((c) => c.tipo !== "aviso" && !c.auto && !c.autoApertura);
+  const campos = f.campos.filter((c) => c.tipo !== "aviso" && c.tipo !== "desde201" && !c.auto && !c.autoApertura && !c.autoSistema);
   if (!campos.length) return 100;
   let llenos = 0;
   for (const c of campos) {
@@ -407,7 +441,10 @@ function calcularAvance(codigo, datos = {}) {
   return Math.round((llenos / campos.length) * 100);
 }
 
-module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance, textoLista: EVAL.textoLista };
+// Formularios que se repiten en cada periodo operacional
+const esPeriodico = (codigo) => !!obtenerFormulario(codigo)?.campos.some((c) => c.id === "periodoFin");
+
+module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance, esPeriodico, textoLista: EVAL.textoLista };
 
 // Preguntas a las que la administración les puede configurar opciones:
 // todos los campos de texto (y las columnas de texto de las tablas).
