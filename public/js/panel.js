@@ -77,16 +77,12 @@
     if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
   }
 
-  // ------------------------------------------------------------------ crear (organigrama + secciones)
-  // El organigrama se arma aquí mismo antes de crear el reporte. La lista de
-  // "Secciones del SCI y responsables" se llena sola con lo que se elija en
-  // el organigrama (y se puede corregir a mano).
+  // ------------------------------------------------------------------ crear (organigrama)
+  // El organigrama se arma aquí mismo antes de crear el reporte; de él salen
+  // solos los formularios SCI y sus responsables (nombre y teléfono).
   let CREAR_NODOS = [];   // puestos elegidos (ids temporales "t1", "t2"...)
   let CREAR_SEQ = 0;
   let CREAR_STAFF = false; // Staff de Comando: se enciende solo si el incidente lo necesita
-  let SEC_OVR = {};       // cambios hechos a mano en la lista, por fila
-  let SEC_EXTRA = [];     // filas agregadas con "+ otra"
-  let SEC_FILAS = [];
   const posDe = (c) => OrgSCI.posicion(c) || { nombre: c, formularios: [], nivel: 9 };
   const puestoDe = (n) => posDe(n.codigo).nombre + (n.etiqueta ? " — " + n.etiqueta : "");
 
@@ -131,84 +127,35 @@
   // Formularios por área (NOM-010): cada sección lleva sus formularios una
   // sola vez; el responsable sale del organigrama.
   const CLASE_AREA = { "Mando": "c-mando", "Operaciones": "c-ops", "Planificación": "c-plan", "Logística": "c-log", "Administración y Finanzas": "c-fin" };
-  function filasSecciones() {
-    const filas = [];
+  // Los formularios y sus responsables salen directo del organigrama: cada
+  // área lleva sus formularios (los 3 obligatorios siempre van).
+  function asignacionesCrear() {
+    const lista = [];
     for (const it of OrgSCI.planFormularios(CREAR_NODOS)) {
       const f = CONFIG.formularios.find((x) => x.codigo === it.formulario);
-      if (!f) continue;
-      filas.push({ key: it.formulario + "|" + it.area, f, nodo: it.nodo, area: it.area, seccion: it.seccion, activa: it.activa, obligatorio: it.obligatorio, etiqueta: f.multiple ? it.area : "" });
-      for (const x of SEC_EXTRA.filter((x) => x.formulario === it.formulario && x.area === it.area)) {
-        filas.push({ key: x.key, f, nodo: null, area: it.area, seccion: it.seccion, activa: it.activa, obligatorio: false, etiqueta: it.area, extra: true });
-      }
+      if (!f || !(it.activa || it.obligatorio)) continue;
+      const persona = it.nodo ? OrgSCI.personaActual(it.nodo) : null;
+      lista.push({
+        formulario: f.codigo,
+        etiqueta: f.multiple ? it.area : "",
+        area: it.area,
+        responsable: { nombre: persona?.nombre || "", telefono: persona?.telefono || "", posicion: it.nodo ? puestoDe(it.nodo) : "" },
+        nodoTemp: it.nodo ? it.nodo._id : "",
+      });
     }
-    return filas;
-  }
-  function valoresFila(r) {
-    const o = SEC_OVR[r.key] || {};
-    const persona = r.nodo ? OrgSCI.personaActual(r.nodo) : null;
-    return {
-      // Se marcan solos los formularios de las áreas con alguien asignado y los 3 obligatorios
-      usar: o.usar !== undefined ? o.usar : (r.activa || r.obligatorio),
-      nombre: o.nombre !== undefined ? o.nombre : (persona?.nombre || ""),
-      telefono: o.telefono !== undefined ? o.telefono : (persona?.telefono || ""),
-    };
+    return lista;
   }
   function pintarSeccionesCrear() {
-    SEC_FILAS = filasSecciones();
-    let html = "", areaActual = "";
-    SEC_FILAS.forEach((r, i) => {
-      if (r.area !== areaActual) {
-        areaActual = r.area;
-        html += `<div class="sec-area ${CLASE_AREA[r.seccion] || ""}"><b>${esc(r.area)}</b><span>${r.activa ? "Activa" : "Sin personal asignado"}</span></div>`;
-      }
-      const v = valoresFila(r);
-      const ultimaDelForm = !SEC_FILAS[i + 1] || SEC_FILAS[i + 1].f.codigo !== r.f.codigo || SEC_FILAS[i + 1].area !== r.area;
-      html += `<div class="sec-fila ${v.usar ? "" : "apagada"}" data-key="${esc(r.key)}">
-        <input type="checkbox" class="secMarcar" ${v.usar ? "checked" : ""} aria-label="Usar ${r.f.codigo}">
-        <div><span class="codigo">${r.f.codigo}</span> ${esc(r.f.titulo)}${r.obligatorio ? ` <span class="sec-oblig">Obligatorio</span>` : ""}<br>
-          <small class="ayuda">${r.nodo ? "Del organigrama: " + esc(puestoDe(r.nodo)) : "Sin responsable en el organigrama"}</small></div>
-        <input type="text" class="secNombre" placeholder="Nombre del responsable" value="${esc(v.nombre)}">
-        <input type="tel" class="secTelefono" placeholder="Teléfono (WhatsApp)" value="${esc(v.telefono)}">
-        ${r.extra ? `<button type="button" class="btn btn-peligro btn-chico secQuitar">Quitar</button>`
-          : r.f.multiple && ultimaDelForm ? `<button type="button" class="btn btn-borde btn-chico secOtra" data-form="${r.f.codigo}" data-area="${esc(r.area)}">+ otra</button>` : "<span></span>"}
-      </div>`;
-    });
-    $("seccionesCrear").innerHTML = html;
+    const lista = asignacionesCrear();
+    const sinNombre = lista.filter((a) => !a.responsable.nombre).map((a) => a.formulario);
+    $("resumenCrear").innerHTML = `Se generarán ${lista.length} formularios con su QR: ${lista.map((a) => esc(a.formulario)).join(", ")}.`
+      + (sinNombre.length ? ` <b>Sin responsable todavía:</b> ${[...new Set(sinNombre)].map(esc).join(", ")} (asigna al Comandante del Incidente o al puesto del área).` : "");
   }
-  const ovr = (key) => (SEC_OVR[key] = SEC_OVR[key] || {});
-  $("seccionesCrear").addEventListener("input", (e) => {
-    const fila = e.target.closest(".sec-fila");
-    if (!fila) return;
-    if (e.target.classList.contains("secNombre")) ovr(fila.dataset.key).nombre = e.target.value;
-    if (e.target.classList.contains("secTelefono")) ovr(fila.dataset.key).telefono = e.target.value;
-  });
-  $("seccionesCrear").addEventListener("change", (e) => {
-    if (!e.target.classList.contains("secMarcar")) return;
-    const fila = e.target.closest(".sec-fila");
-    ovr(fila.dataset.key).usar = e.target.checked;
-    fila.classList.toggle("apagada", !e.target.checked);
-  });
-  $("seccionesCrear").addEventListener("click", (e) => {
-    const fila = e.target.closest(".sec-fila");
-    if (e.target.classList.contains("secOtra")) { SEC_EXTRA.push({ key: "x" + (++CREAR_SEQ), formulario: e.target.dataset.form, area: e.target.dataset.area }); pintarSeccionesCrear(); }
-    if (e.target.classList.contains("secQuitar")) { SEC_EXTRA = SEC_EXTRA.filter((x) => x.key !== fila.dataset.key); pintarSeccionesCrear(); }
-  });
-  $("btnTodas").addEventListener("click", () => {
-    for (const r of SEC_FILAS) ovr(r.key).usar = true;
-    pintarSeccionesCrear();
-  });
 
   $("formCrear").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("errorCrear").textContent = "";
-    const asignaciones = SEC_FILAS.map((r) => ({ r, v: valoresFila(r) })).filter((x) => x.v.usar).map(({ r, v }) => ({
-      formulario: r.f.codigo,
-      etiqueta: r.etiqueta,
-      area: r.area,
-      responsable: { nombre: v.nombre.trim(), telefono: v.telefono.trim(), posicion: r.nodo ? puestoDe(r.nodo) : "" },
-      nodoTemp: r.nodo ? r.nodo._id : "",
-    }));
-    if (!asignaciones.length) { $("errorCrear").textContent = "Marca al menos una sección."; return; }
+    const asignaciones = asignacionesCrear();
     const btn = $("btnCrear");
     btn.disabled = true; btn.textContent = "Creando…";
     try {
@@ -225,7 +172,7 @@
       if (YO.rol !== "admin") $("cDelegacion").value = YO.delegacion;
       // Imagen del organigrama tal cual se formó (para el SCI-201, punto 18)
       try { await subirImagenOrg(r.id, nodosParaImagen(CREAR_NODOS), CREAR_STAFF); } catch { /* se vuelve a intentar al abrir el reporte */ }
-      CREAR_NODOS = []; SEC_OVR = {}; SEC_EXTRA = []; CREAR_STAFF = false;
+      CREAR_NODOS = []; CREAR_STAFF = false;
       OrgSCI.cerrarPanel($("crearOrganigrama"));
       refrescarCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
