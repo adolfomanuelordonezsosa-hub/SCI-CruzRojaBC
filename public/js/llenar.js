@@ -413,6 +413,7 @@
     const v = DATOS[c.id];
 
     if (c.tipo === "lista") return listaHTML(c, ancho);
+    if (c.tipo === "plan") return planHTML(c, ancho);
     if (c.tipo === "casillas") {
       const marcadas = Array.isArray(v) ? v : [];
       return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span><div class="casillas">
@@ -486,10 +487,14 @@
     const dis = SOLO_LECTURA ? "disabled" : "";
     // Primero solo se ven los títulos de los grupos; al tocar uno se despliegan sus opciones
     const unGrupo = (c.grupos || []).length === 1;
-    const grupos = (c.grupos || []).map((g) => {
+    // Grupos sugeridos según otra respuesta (ej. mensajes de seguridad según la naturaleza)
+    const base = c.sugerirSegun ? (DATOS[c.sugerirSegun] && Array.isArray(DATOS[c.sugerirSegun].sel) ? DATOS[c.sugerirSegun].sel : []) : [];
+    const sugerido = (g) => !!(g.segun && g.segun.some((x) => base.includes(x)));
+    const orden = (c.grupos || []).map((g, i) => ({ g, i, peso: g.siempre ? 0 : sugerido(g) ? 1 : 2 })).sort((a, b) => a.peso - b.peso || a.i - b.i).map((x) => x.g);
+    const grupos = orden.map((g) => {
       const cuenta = g.opciones.filter((o) => v.sel.includes(o)).length;
       return `<div class="lista-grupo" data-lista-grupo>
-        ${unGrupo ? "" : `<button type="button" class="lista-grupo-t" data-grupo-abrir="1" aria-expanded="false"><span>${esc(g.titulo)}</span><span class="lista-cuenta ${cuenta ? "" : "oculto"}">${cuenta}</span><b class="lista-flecha" aria-hidden="true"></b></button>`}
+        ${unGrupo ? "" : `<button type="button" class="lista-grupo-t" data-grupo-abrir="1" aria-expanded="false"><span>${esc(g.titulo)}${sugerido(g) ? ` <small class="lista-sugerido">Sugerido</small>` : ""}</span><span class="lista-cuenta ${cuenta ? "" : "oculto"}">${cuenta}</span><b class="lista-flecha" aria-hidden="true"></b></button>`}
         <div class="lista-grupo-ops ${unGrupo ? "" : "oculto"}">
         ${g.opciones.map((o) => {
           const n = v.sel.indexOf(o);
@@ -558,6 +563,115 @@
       }
     } else v.sel = v.sel.filter((x) => x !== cb.value);
     refrescarLista(c.id);
+    // Los mensajes de seguridad sugeridos dependen de la naturaleza del incidente
+    for (const otro of F.campos) if (otro.sugerirSegun === c.id) repintarCampo(otro.id);
+    cambio();
+  }
+  function repintarCampo(id) {
+    const el = document.querySelector(`[data-lista="${CSS.escape(id)}"]`);
+    const c = campoDe(id);
+    if (!el || !c) return;
+    const abierta = el.classList.contains("abierta");
+    const grupoAbierto = el.querySelector(".lista-grupo.abierto .lista-grupo-t span")?.textContent;
+    el.outerHTML = campoHTML(c);
+    if (abierta) {
+      abrirLista(id, true);
+      if (grupoAbierto) [...document.querySelectorAll(`[data-lista="${CSS.escape(id)}"] .lista-grupo-t`)].find((b) => b.querySelector("span").textContent === grupoAbierto)?.click();
+    }
+  }
+
+  // ------------------------------------------------------------------ objetivos → estrategias → tácticas (SCI-201 puntos 5, 6 y 7)
+  // Eliges objetivos; se sugieren sólo sus estrategias; al elegir estrategias
+  // se sugieren sólo sus tácticas. Lo que va entre [ ] se completa a mano.
+  function valorPlan(c) {
+    let v = DATOS[c.id];
+    if (typeof v === "string") v = { items: [], otro: v };
+    if (!v || typeof v !== "object") v = { items: [], otro: "" };
+    if (!Array.isArray(v.items)) v.items = [];
+    if (typeof v.otro !== "string") v.otro = "";
+    DATOS[c.id] = v;
+    return v;
+  }
+  function gruposPlan(c) {
+    const { temas, tacticas } = c.plan;
+    if (c.nivel === "objetivo") return temas.map((t) => ({ titulo: t.titulo, opciones: t.objetivos }));
+    if (c.nivel === "estrategia") {
+      const ids = valorPlan(campoDe(c.depende)).items.map((x) => x.id);
+      return temas.filter((t) => t.objetivos.some((o) => ids.includes(o.id))).map((t) => ({ titulo: t.titulo, opciones: t.estrategias }));
+    }
+    // tácticas: las de las estrategias elegidas, agrupadas por área
+    const elegidas = valorPlan(campoDe(c.depende)).items.map((x) => x.id);
+    const permitidas = new Set(temas.flatMap((t) => t.estrategias).filter((e) => elegidas.includes(e.id)).flatMap((e) => e.tacticas));
+    return tacticas.map((g) => ({ titulo: g.grupo, opciones: g.items.filter((x) => permitidas.has(x.id)) })).filter((g) => g.opciones.length);
+  }
+  const conLugar = (txt) => (INFO.incidente.lugar ? txt.replace(/\[lugar\]/g, INFO.incidente.lugar) : txt);
+  const marcarCorchetes = (txt) => esc(txt).replace(/\[([^\]]+)\]/g, '<mark>[$1]</mark>');
+  function planFilasHTML(c, v) {
+    if (!v.items.length) return "";
+    return v.items.map((it, i) => SOLO_LECTURA
+      ? `<div class="plan-fila"><span class="plan-num">${i + 1}</span><div class="plan-texto-lectura">${esc(it.texto)}</div></div>`
+      : `<div class="plan-fila"><span class="plan-num">${i + 1}</span>
+          <textarea rows="${filasDe(it.texto)}" data-plan-texto="${esc(c.id)}" data-pid="${esc(it.id)}">${esc(it.texto)}</textarea>
+          <button type="button" class="plan-quitar" data-plan-quitar="${esc(c.id)}" data-pid="${esc(it.id)}" aria-label="Quitar">&times;</button>
+        </div>`).join("") + (!SOLO_LECTURA && v.items.some((it) => /\[[^\]]+\]/.test(it.texto)) ? `<div class="ayuda plan-aviso">Completa lo que está entre corchetes [ ].</div>` : "");
+  }
+  // [singular, plural, femenino]
+  const NOMBRE_NIVEL = { objetivo: ["objetivo", "objetivos", false], estrategia: ["estrategia", "estrategias", true], tactica: ["táctica", "tácticas", true] };
+  const cuantos = (n, nivel) => { const [uno, varios, fem] = NOMBRE_NIVEL[nivel]; return `${n} ${n === 1 ? uno : varios} ${fem ? (n === 1 ? "elegida" : "elegidas") : (n === 1 ? "elegido" : "elegidos")}`; };
+  const filasDe = (txt) => Math.max(2, Math.ceil(String(txt || "").length / 34));
+  function planHTML(c, ancho) {
+    const v = valorPlan(c);
+    const grupos = gruposPlan(c);
+    const [uno, varios, fem] = NOMBRE_NIVEL[c.nivel];
+    const sel = new Set(v.items.map((x) => x.id));
+    const previo = c.depende ? campoDe(c.depende) : null;
+    const vacio = !grupos.length
+      ? `<div class="plan-vacio">Primero elige ${c.nivel === "estrategia" ? "los objetivos (punto 5)" : "las estrategias (punto 6)"}.</div>` : "";
+    const cuerpo = grupos.map((g) => {
+      const cuenta = g.opciones.filter((o) => sel.has(o.id)).length;
+      return `<div class="lista-grupo" data-lista-grupo>
+        ${grupos.length === 1 ? "" : `<button type="button" class="lista-grupo-t" data-grupo-abrir="1" aria-expanded="false"><span>${esc(g.titulo)}</span><span class="lista-cuenta ${cuenta ? "" : "oculto"}">${cuenta}</span><b class="lista-flecha" aria-hidden="true"></b></button>`}
+        <div class="lista-grupo-ops ${grupos.length === 1 ? "" : "oculto"}">${g.opciones.map((o) => `<label class="lista-op ${sel.has(o.id) ? "marcada" : ""}"><input type="checkbox" data-plan-op="${esc(c.id)}" value="${esc(o.id)}" ${sel.has(o.id) ? "checked" : ""}><span>${marcarCorchetes(o.texto)}</span></label>`).join("")}</div>
+      </div>`;
+    }).join("");
+    const resumen = v.items.length ? `${cuantos(v.items.length, c.nivel)}${SOLO_LECTURA ? "" : " · tocar para cambiar"}`
+      : SOLO_LECTURA ? "Sin selección" : `Toca para elegir ${varios}`;
+    return `<div class="campo ${ancho} lista-campo plan-campo" style="margin-bottom:14px" data-lista="${esc(c.id)}">
+      <span class="campo-titulo">${esc(c.etiqueta)}</span>
+      ${SOLO_LECTURA ? "" : `<button type="button" class="lista-cuadro" data-lista-abrir="${esc(c.id)}" aria-expanded="false">
+        <span class="lista-resumen"><span class="${v.items.length ? "plan-resumen" : "lista-vacia"}">${esc(resumen)}</span></span><b class="lista-flecha" aria-hidden="true"></b>
+      </button>
+      <div class="lista-panel oculto" data-lista-panel="${esc(c.id)}">
+        ${c.ayuda ? `<div class="ayuda lista-ayuda">${esc(c.ayuda)}</div>` : ""}
+        ${vacio}<div class="lista-opciones">${cuerpo}</div>
+        <button type="button" class="btn btn-oscuro btn-chico lista-listo" data-lista-cerrar="${esc(c.id)}">Listo</button>
+      </div>`}
+      <div class="plan-filas" data-plan-filas="${esc(c.id)}">${planFilasHTML(c, v)}</div>
+      ${SOLO_LECTURA ? (v.otro ? `<div class="plan-texto-lectura">${esc(v.otro)}</div>` : v.items.length ? "" : `<div class="ayuda">Sin registro</div>`)
+        : `<label class="campo plan-otro"><span>${fem ? "Otra" : "Otro"} ${uno} (escribe si no está en la lista)</span><textarea rows="2" data-ruta="${esc(c.id)}.otro">${esc(v.otro)}</textarea></label>`}
+    </div>`;
+  }
+  // Quita lo que ya no corresponde cuando cambian los objetivos o las estrategias
+  function depurarDependientes(c) {
+    for (const hijo of F.campos.filter((x) => x.tipo === "plan" && x.depende === c.id)) {
+      const v = valorPlan(hijo);
+      const validos = new Set(gruposPlan(hijo).flatMap((g) => g.opciones.map((o) => o.id)));
+      const antes = v.items.length;
+      v.items = v.items.filter((it) => validos.has(it.id));
+      const n = antes - v.items.length;
+      if (n) SCI.aviso(n === 1 ? `Se quitó 1 ${NOMBRE_NIVEL[hijo.nivel][0]} que ya no corresponde.` : `Se quitaron ${n} ${NOMBRE_NIVEL[hijo.nivel][1]} que ya no corresponden.`);
+      repintarCampo(hijo.id);
+      depurarDependientes(hijo);
+    }
+  }
+  function cambiarPlan(c, id, poner) {
+    const v = valorPlan(c);
+    if (poner && !v.items.some((x) => x.id === id)) {
+      const op = gruposPlan(c).flatMap((g) => g.opciones).find((o) => o.id === id);
+      if (op) v.items.push({ id, texto: conLugar(op.texto) });
+    } else if (!poner) v.items = v.items.filter((x) => x.id !== id);
+    repintarCampo(c.id);
+    depurarDependientes(c);
     cambio();
   }
 
@@ -616,6 +730,11 @@
   document.addEventListener("input", (e) => {
     const el = e.target;
     if (SOLO_LECTURA) return;
+    if (el.dataset.planTexto) {
+      const it = valorPlan(campoDe(el.dataset.planTexto)).items.find((x) => x.id === el.dataset.pid);
+      if (it) { it.texto = el.value; cambio(); }
+      return;
+    }
     if (el.dataset.ruta) {
       asignarRuta(el.dataset.ruta, el.dataset.tipo === "fechahora" ? desdeLocalInput(el.value) : el.value);
       cambio();
@@ -629,6 +748,7 @@
     const el = e.target;
     if (SOLO_LECTURA) return;
     if (el.dataset.listaOp) { marcarOpcionLista(el); return; }
+    if (el.dataset.planOp) { cambiarPlan(campoDe(el.dataset.planOp), el.value, el.checked); return; }
     if (el.dataset.casilla) {
       const id = el.dataset.casilla;
       DATOS[id] = [...document.querySelectorAll(`[data-casilla="${CSS.escape(id)}"]:checked`)].map((x) => x.value);
@@ -651,6 +771,7 @@
     if (b.dataset.ubicQuitar) { quitarPunto(b.dataset.ubicQuitar); return; }
     if (b.dataset.chip) { tocarChip(b); return; }
     if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
+    if (b.dataset.planQuitar) { cambiarPlan(campoDe(b.dataset.planQuitar), b.dataset.pid, false); return; }
     if (b.dataset.grupoAbrir) {
       // Un grupo abierto a la vez, para que el cuadro quede pequeño
       const grupo = b.closest("[data-lista-grupo]");

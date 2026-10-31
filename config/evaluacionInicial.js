@@ -219,6 +219,11 @@ function textoLista(campo, v) {
   if (String(x.otro || "").trim()) sel.push("Otro: " + String(x.otro).trim());
   if (campo.nombresSeleccion && sel.length) {
     partes.push(sel.map((s, i) => (campo.nombresSeleccion[i] ? `${campo.nombresSeleccion[i]}: ${s}` : s)).join(". "));
+  } else if (sel.length && campo.enLineas) {
+    // un renglón por mensaje (mensaje de seguridad)
+    const lineas = x.sel.slice();
+    for (const l of String(x.otro || "").split(/\r?\n/)) if (l.trim()) lineas.push(l.trim());
+    return lineas.map((l) => "• " + l).join("\n");
   } else if (sel.length) {
     partes.push(sel.join(", "));
   }

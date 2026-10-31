@@ -1,5 +1,6 @@
 const { obtenerFormulario } = require("../config/formularios");
 const { todasLasOpciones, normalizarLista } = require("../config/evaluacionInicial");
+const { CATALOGO, normalizarPlan } = require("../config/planOperativo");
 
 // Solo deja pasar los campos que existen en la definición del formulario,
 // con tamaños razonables. Así nadie puede meter basura a la base desde el
@@ -48,6 +49,18 @@ function valorCampo(campo, v) {
       else if (typeof v === "string") salida.detalle = texto(v, 1500); // datos viejos de texto libre
       for (const e of campo.extras || []) salida[e.id] = e.tipo === "seleccion" ? ((e.opciones || []).includes(x[e.id]) ? x[e.id] : "") : texto(x[e.id], 300);
       return salida;
+    }
+    case "plan": {
+      const x = normalizarPlan(v);
+      const cat = CATALOGO[campo.nivel] || {};
+      const vistos = new Set();
+      const items = [];
+      for (const it of x.items.slice(0, 40)) {
+        if (!cat[it.id] || vistos.has(it.id)) continue;
+        vistos.add(it.id);
+        items.push({ id: it.id, texto: texto(it.texto || cat[it.id].texto, 400) });
+      }
+      return { items, otro: texto(x.otro, 2000) };
     }
     case "imagen":
       return typeof v === "string" && v.startsWith("/uploads/") ? v.slice(0, 300) : "";

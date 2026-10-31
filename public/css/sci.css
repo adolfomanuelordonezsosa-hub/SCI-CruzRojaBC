@@ -496,3 +496,18 @@ button.lista-grupo-t span:first-child { flex: 1; }
 .lista-cuenta { min-width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--rojo); color: #fff; font-size: .75rem; font-weight: 800; padding: 0 6px; }
 .lista-grupo-ops { border: 1px solid #f4b8c2; border-top: 0; border-radius: 0 0 10px 10px; padding: 2px 4px; }
 .lista-grupo:only-child .lista-grupo-ops { border: 0; padding: 0; }
+/* Objetivos → estrategias → tácticas */
+.lista-op mark, .plan-fila mark { background: #fff2c2; color: inherit; border-radius: 3px; padding: 0 2px; }
+.plan-resumen { font-weight: 600; color: var(--rojo-osc); }
+.plan-vacio { background: #f7f8fa; border: 1px dashed var(--linea); border-radius: 10px; padding: 12px; color: var(--suave); font-size: .9rem; margin-bottom: 8px; text-align: center; }
+.plan-filas { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.plan-filas:empty { display: none; }
+.plan-fila { display: flex; align-items: flex-start; gap: 8px; }
+.plan-num { flex: none; width: 26px; height: 26px; margin-top: 8px; border-radius: 50%; background: #fde8eb; color: var(--rojo-osc); font-size: .8rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.plan-fila textarea { flex: 1; min-height: 0; resize: vertical; font-size: .92rem; line-height: 1.35; }
+.plan-quitar { flex: none; width: 36px; height: 36px; margin-top: 4px; border: 1px solid var(--linea); border-radius: 8px; background: #fff; color: var(--suave); font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.plan-quitar:hover { color: var(--rojo); border-color: #f4b8c2; }
+.plan-texto-lectura { flex: 1; padding: 6px 0; font-size: .92rem; }
+.plan-aviso { margin-top: -2px; }
+.plan-otro { margin-top: 10px; }
+.lista-sugerido { display: inline-block; margin-left: 6px; font-size: .66rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #0f7a46; background: #e2f8ec; border-radius: 99px; padding: 2px 7px; vertical-align: 1px; }

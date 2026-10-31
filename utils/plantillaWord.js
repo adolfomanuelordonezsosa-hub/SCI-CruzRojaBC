@@ -16,6 +16,7 @@ const JSZip = require("jszip");
 const convert = require("xml-js");
 const { imageSize } = require("image-size");
 const { textoLista } = require("../config/evaluacionInicial");
+const { textoPlan } = require("../config/planOperativo");
 
 const RAIZ = path.join(__dirname, "..");
 const PLANTILLA = path.join(RAIZ, "plantillas", "Formularios_SCI_NOM010.docx");
@@ -260,6 +261,7 @@ function valorTexto(campo, v) {
   if (v === undefined || v === null || v === "") return "";
   if (campo && campo.tipo === "fechahora") return fmtFecha(v);
   if (campo && campo.tipo === "lista") return textoLista(campo, v);
+  if (campo && campo.tipo === "plan") return textoPlan(campo, v);
   if (campo && campo.tipo === "ubicacion") {
     if (typeof v === "string") return v;
     const partes = [v.texto || ""];
@@ -289,7 +291,8 @@ function llenarBloque(bloque, codigo, def, inc, a, extra) {
 
     if (tipo === "d") {
       const txt = valorTexto(campo(id), v);
-      if (txt) insertarRuns(p, pos, (rPr) => [runTexto(" " + txt, rPr)]);
+      // Listas de varios renglones (objetivos, mensajes…) empiezan abajo de la etiqueta
+      if (txt) insertarRuns(p, pos, (rPr) => [runTexto((txt.includes("\n") ? "\n" : " ") + txt, rPr)]);
     } else if (tipo === "g") {
       const txt = valorTexto(campo(id), v);
       if (txt) marcarGuiones(p, pos, txt);

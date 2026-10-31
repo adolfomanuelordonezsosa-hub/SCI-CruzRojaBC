@@ -17,7 +17,9 @@
 //    firma      -> nombre + firma dibujada con el dedo
 //    ubicacion  -> descripción + punto en el mapa (GPS del celular o búsqueda)
 //    lista      -> recuadro que despliega una lista de opciones por grupos
-//                  (ver config/evaluacionInicial.js), con "Otro" y detalle
+//                  (ver config/evaluacionInicial.js), con "Otro"
+//    plan       -> objetivos → estrategias → tácticas encadenados
+//                  (ver config/planOperativo.js)
 //
 //  "auto": "incidente.nombre" (u otro dato) rellena el campo solo con la
 //  información del incidente y lo deja bloqueado.
@@ -29,6 +31,7 @@
 // =====================================================================
 
 const EVAL = require("./evaluacionInicial");
+const PLAN = require("./planOperativo");
 
 const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
 // La fecha/hora de preparación se registra SOLA la primera vez que el
@@ -54,14 +57,14 @@ const FORMULARIOS = [
       EVAL.AMENAZAS,
       EVAL.AREAS_AFECTADAS,
       EVAL.AISLAMIENTO,
-      { id: "objetivos", etiqueta: "5. Objetivos operacionales", tipo: "area" },
-      { id: "estrategias", etiqueta: "6. Estrategias", tipo: "area" },
-      { id: "tacticas", etiqueta: "7. Tácticas", tipo: "area" },
+      PLAN.OBJETIVOS_CAMPO,
+      PLAN.ESTRATEGIAS_CAMPO,
+      PLAN.TACTICAS_CAMPO,
       { id: "ubicacionPC", etiqueta: "8. Ubicación del Puesto de Comando (PC)", tipo: "ubicacion", ancho: "medio" },
       { id: "ubicacionAE", etiqueta: "9. Ubicación del Área de Espera (AE)", tipo: "ubicacion", ancho: "medio" },
       { id: "rutaIngreso", etiqueta: "10. Ruta de ingreso", tipo: "ubicacion", ancho: "medio" },
       { id: "rutaEgreso", etiqueta: "11. Ruta de egreso", tipo: "ubicacion", ancho: "medio" },
-      { id: "mensajeSeguridad", etiqueta: "12. Mensaje general de seguridad", tipo: "area", ancho: "medio" },
+      PLAN.MENSAJE_CAMPO,
       { id: "canales", etiqueta: "13. Distribución de canales de comunicación", tipo: "area", ancho: "medio" },
       { id: "croquis", etiqueta: "15. Mapa situacional o croquis del incidente", tipo: "imagen" },
       { id: "organigrama", etiqueta: "18. Organigrama actual de la estructura", tipo: "imagen" },
@@ -327,6 +330,7 @@ function calcularAvance(codigo, datos = {}) {
     else if (c.tipo === "firma") { if (v && (v.nombre || v.trazo)) llenos++; }
     else if (c.tipo === "ubicacion") { if (ubicacionLlena(v)) llenos++; }
     else if (c.tipo === "lista") { if (EVAL.listaLlena(v)) llenos++; }
+    else if (c.tipo === "plan") { if (PLAN.planLleno(v)) llenos++; }
     else if (v !== undefined && v !== null && String(v).trim() !== "") llenos++;
   }
   return Math.round((llenos / campos.length) * 100);
