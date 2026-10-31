@@ -1,0 +1,216 @@
+// =====================================================================
+//  SCI-201 · Punto 4: Evaluación inicial
+//  Listas de opciones más comunes en Baja California. El responsable toca
+//  el recuadro, se despliega la lista y marca. Siempre puede escribir
+//  "Otro" y un detalle libre.
+// =====================================================================
+
+const MUNICIPIOS = ["Tijuana", "Playas de Rosarito", "Tecate", "Ensenada", "San Quintín", "San Felipe", "Mexicali"];
+
+const NATURALEZA = {
+  id: "naturaleza",
+  etiqueta: "4. Evaluación inicial — Naturaleza del incidente",
+  tipo: "lista",
+  max: 2, // una principal y, opcional, una secundaria
+  nombresSeleccion: ["Principal", "Secundaria"],
+  ayuda: "Elige una principal y, si aplica, una secundaria.",
+  grupos: [
+    { titulo: "Geológicos", opciones: [
+      "Sismo",
+      "Deslizamiento de ladera / deslave",
+      "Hundimiento o agrietamiento de terreno",
+      "Tsunami (alerta o impacto)",
+    ] },
+    { titulo: "Hidrometeorológicos", opciones: [
+      "Inundación por lluvias",
+      "Inundación por desbordamiento de río o arroyo (Río Tijuana, canales)",
+      "Tormenta / lluvias intensas",
+      "Vientos Santa Ana / vientos fuertes",
+      "Ola de calor (golpe de calor)",
+      "Frío extremo / helada / nevada (La Rumorosa, sierra)",
+      "Mar de fondo / marejada",
+      "Granizada",
+    ] },
+    { titulo: "Químico-tecnológicos", opciones: [
+      "Incendio forestal / de pastizal",
+      "Incendio urbano (casa habitación)",
+      "Incendio industrial o comercial",
+      "Fuga de gas (LP o natural)",
+      "Derrame o fuga de materiales peligrosos",
+      "Explosión",
+      "Incendio de vehículo",
+    ] },
+    { titulo: "Sanitario-ecológicos", opciones: [
+      "Brote epidemiológico",
+      "Intoxicación masiva (alimentos, monóxido de carbono)",
+      "Contaminación de agua / descarga de aguas residuales",
+      "Plaga o fauna nociva",
+    ] },
+    { titulo: "Socio-organizativos", opciones: [
+      "Accidente vial con múltiples víctimas",
+      "Accidente de transporte público",
+      "Accidente en carretera (Escénica Tijuana-Ensenada, La Rumorosa, Transpeninsular)",
+      "Colapso de estructura",
+      "Evento masivo / concentración de personas",
+      "Atención a población migrante / albergue",
+      "Incidente con múltiples víctimas por violencia",
+      "Búsqueda y rescate de personas",
+      "Rescate acuático / ahogamiento",
+      "Accidente aéreo o marítimo",
+      "Simulacro",
+    ] },
+  ],
+  otro: true,
+  detalle: "Detalle (opcional)",
+};
+
+const AMENAZAS = {
+  id: "amenazas",
+  etiqueta: "4. Evaluación inicial — Amenazas presentes",
+  tipo: "lista",
+  ayuda: "Marca todas las que apliquen.",
+  grupos: [
+    { titulo: "Para la población y el personal", opciones: [
+      "Riesgo de colapso estructural",
+      "Réplicas sísmicas",
+      "Nuevos deslizamientos de ladera",
+      "Corrientes de agua / arrastre",
+      "Aumento del nivel del agua",
+      "Propagación del fuego",
+      "Humo / mala calidad del aire",
+      "Cambio de dirección del viento",
+      "Explosión secundaria",
+      "Atmósfera tóxica o inflamable",
+      "Cables eléctricos expuestos / energizados",
+      "Fuga de gas activa",
+      "Temperatura extrema (calor o frío)",
+      "Visibilidad reducida (niebla, humo, noche)",
+      "Tráfico vehicular en la zona de trabajo",
+      "Inseguridad / violencia en la zona",
+      "Multitud / aglomeración",
+      "Animales (perros, fauna silvestre, abejas)",
+      "Agentes biológicos / riesgo de contagio",
+      "Escombros y objetos punzocortantes",
+      "Estrés térmico o fatiga del personal",
+    ] },
+    { titulo: "Para servicios e infraestructura", opciones: [
+      "Daño a red eléctrica",
+      "Daño a red de agua o drenaje",
+      "Interrupción de comunicaciones / telefonía",
+      "Vías de acceso bloqueadas",
+      "Daño a hospitales o centros de salud",
+    ] },
+  ],
+  otro: true,
+  detalle: "Detalle (opcional)",
+};
+
+const AREAS_AFECTADAS = {
+  id: "areasAfectadas",
+  etiqueta: "4. Evaluación inicial — Áreas afectadas",
+  tipo: "lista",
+  ayuda: "Marca el tipo de zona; abajo el municipio, la magnitud y la colonia.",
+  grupos: [
+    { titulo: "Tipo de zona", opciones: [
+      "Zona habitacional",
+      "Asentamiento irregular",
+      "Zona comercial",
+      "Zona industrial / parque industrial",
+      "Zona escolar",
+      "Hospital / centro de salud",
+      "Zona turística / playa",
+      "Zona agrícola / campos de cultivo",
+      "Zona forestal / cerros / sierra",
+      "Cauce de río, arroyo o canal",
+      "Zona costera",
+      "Carretera / autopista",
+      "Vialidad urbana principal",
+      "Garita / cruce fronterizo",
+      "Albergue / casa del migrante",
+      "Instalación gubernamental",
+      "Espacio público (parque, plaza, estadio)",
+    ] },
+  ],
+  otro: true,
+  extras: [
+    { id: "municipio", etiqueta: "Municipio", tipo: "seleccion", opciones: MUNICIPIOS, desdeDelegacion: true },
+    { id: "magnitud", etiqueta: "Magnitud estimada", tipo: "seleccion", opciones: [
+      "Puntual (una estructura o un punto)",
+      "Una cuadra o manzana",
+      "Varias manzanas / colonia",
+      "Varias colonias",
+      "Extensión mayor (indicar hectáreas o km)",
+    ] },
+    { id: "ubicacion", etiqueta: "Colonia o ubicación específica", tipo: "texto" },
+  ],
+};
+
+const AISLAMIENTO = {
+  id: "aislamiento",
+  etiqueta: "4. Evaluación inicial — Aislamiento perimetral",
+  tipo: "lista",
+  ayuda: "Marca las medidas tomadas; abajo el radio y quién lo controla.",
+  grupos: [
+    { titulo: "Medidas de aislamiento", opciones: [
+      "Perímetro establecido (cinta / conos)",
+      "Zonas de trabajo delimitadas (caliente, tibia, fría)",
+      "Cierre total de vialidad",
+      "Cierre parcial de vialidad / carril",
+      "Desvío vehicular",
+      "Control de acceso peatonal",
+      "Evacuación de la zona",
+      "Resguardo de la población en sitio",
+      "Corredor de acceso y salida para unidades de emergencia",
+      "Aislamiento aún no establecido",
+    ] },
+  ],
+  otro: true,
+  extras: [
+    { id: "radio", etiqueta: "Radio aproximado del perímetro", tipo: "seleccion", opciones: [
+      "Menos de 25 m", "25 a 50 m", "50 a 100 m", "100 a 300 m", "300 a 500 m", "500 m a 1 km", "Más de 1 km",
+    ] },
+    { id: "controla", etiqueta: "Quién controla el perímetro", tipo: "seleccion", opciones: [
+      "Policía Municipal", "Guardia Nacional", "Policía Estatal", "Tránsito / Vialidad", "Bomberos",
+      "Protección Civil", "Cruz Roja", "Ejército / Marina", "Seguridad privada", "Varias corporaciones",
+    ] },
+  ],
+  detalle: "Detalle (calles que delimitan, puntos de control)",
+};
+
+// ---------------------------------------------------------------- utilidades del tipo "lista"
+const todasLasOpciones = (campo) => (campo.grupos || []).flatMap((g) => g.opciones);
+
+// Valor guardado: { sel: [...], otro: "", detalle: "", <extras> }
+// Los datos viejos (texto libre) se toman como detalle.
+function normalizarLista(v) {
+  if (v === undefined || v === null || v === "") return { sel: [] };
+  if (typeof v === "string") return { sel: [], detalle: v };
+  if (typeof v !== "object") return { sel: [] };
+  return { ...v, sel: Array.isArray(v.sel) ? v.sel : [] };
+}
+
+function listaLlena(v) {
+  const x = normalizarLista(v);
+  return !!(x.sel.length || String(x.otro || "").trim() || String(x.detalle || "").trim());
+}
+
+// Texto para el Word y para la vista de la administración
+function textoLista(campo, v) {
+  const x = normalizarLista(v);
+  const partes = [];
+  let sel = x.sel.slice();
+  if (String(x.otro || "").trim()) sel.push("Otro: " + String(x.otro).trim());
+  if (campo.nombresSeleccion && sel.length) {
+    partes.push(sel.map((s, i) => (campo.nombresSeleccion[i] ? `${campo.nombresSeleccion[i]}: ${s}` : s)).join(". "));
+  } else if (sel.length) {
+    partes.push(sel.join(", "));
+  }
+  for (const e of campo.extras || []) {
+    const val = String(x[e.id] || "").trim();
+    if (val) partes.push(`${e.etiqueta}: ${val}`);
+  }
+  if (String(x.detalle || "").trim()) partes.push(String(x.detalle).trim());
+  return partes.join(". ").replace(/\.\./g, ".");
+}
+
+module.exports = { NATURALEZA, AMENAZAS, AREAS_AFECTADAS, AISLAMIENTO, MUNICIPIOS, todasLasOpciones, normalizarLista, listaLlena, textoLista };

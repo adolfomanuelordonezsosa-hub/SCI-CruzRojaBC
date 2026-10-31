@@ -15,6 +15,7 @@ const path = require("path");
 const JSZip = require("jszip");
 const convert = require("xml-js");
 const { imageSize } = require("image-size");
+const { textoLista } = require("../config/evaluacionInicial");
 
 const RAIZ = path.join(__dirname, "..");
 const PLANTILLA = path.join(RAIZ, "plantillas", "Formularios_SCI_NOM010.docx");
@@ -258,6 +259,7 @@ function fmtFecha(v) {
 function valorTexto(campo, v) {
   if (v === undefined || v === null || v === "") return "";
   if (campo && campo.tipo === "fechahora") return fmtFecha(v);
+  if (campo && campo.tipo === "lista") return textoLista(campo, v);
   if (campo && campo.tipo === "ubicacion") {
     if (typeof v === "string") return v;
     const partes = [v.texto || ""];

@@ -16,6 +16,8 @@
 //    imagen     -> foto / croquis subido desde el celular
 //    firma      -> nombre + firma dibujada con el dedo
 //    ubicacion  -> descripción + punto en el mapa (GPS del celular o búsqueda)
+//    lista      -> recuadro que despliega una lista de opciones por grupos
+//                  (ver config/evaluacionInicial.js), con "Otro" y detalle
 //
 //  "auto": "incidente.nombre" (u otro dato) rellena el campo solo con la
 //  información del incidente y lo deja bloqueado.
@@ -25,6 +27,8 @@
 //  puesto en el organigrama del incidente (ej. "CI", "JSO") o con el
 //  responsable de la sección ("responsable", "responsable.posicion").
 // =====================================================================
+
+const EVAL = require("./evaluacionInicial");
 
 const NOMBRE = { id: "nombreIncidente", etiqueta: "Nombre del Incidente", tipo: "texto", auto: "incidente.nombre", ancho: "medio" };
 // La fecha/hora de preparación se registra SOLA la primera vez que el
@@ -46,10 +50,10 @@ const FORMULARIOS = [
       { ...NOMBRE, etiqueta: "1. Nombre del Incidente" },
       FECHA_PREP(2),
       { id: "lugar", etiqueta: "3. Lugar del Incidente", tipo: "texto", auto: "incidente.lugar" },
-      { id: "naturaleza", etiqueta: "4. Evaluación inicial — Naturaleza del incidente", tipo: "area" },
-      { id: "amenazas", etiqueta: "4. Evaluación inicial — Amenazas presentes", tipo: "area" },
-      { id: "areasAfectadas", etiqueta: "4. Evaluación inicial — Áreas afectadas", tipo: "area" },
-      { id: "aislamiento", etiqueta: "4. Evaluación inicial — Aislamiento perimetral", tipo: "area" },
+      EVAL.NATURALEZA,
+      EVAL.AMENAZAS,
+      EVAL.AREAS_AFECTADAS,
+      EVAL.AISLAMIENTO,
       { id: "objetivos", etiqueta: "5. Objetivos operacionales", tipo: "area" },
       { id: "estrategias", etiqueta: "6. Estrategias", tipo: "area" },
       { id: "tacticas", etiqueta: "7. Tácticas", tipo: "area" },
@@ -322,12 +326,13 @@ function calcularAvance(codigo, datos = {}) {
     else if (c.tipo === "casillas") { if (Array.isArray(v) && v.length) llenos++; }
     else if (c.tipo === "firma") { if (v && (v.nombre || v.trazo)) llenos++; }
     else if (c.tipo === "ubicacion") { if (ubicacionLlena(v)) llenos++; }
+    else if (c.tipo === "lista") { if (EVAL.listaLlena(v)) llenos++; }
     else if (v !== undefined && v !== null && String(v).trim() !== "") llenos++;
   }
   return Math.round((llenos / campos.length) * 100);
 }
 
-module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance };
+module.exports = { FORMULARIOS, DELEGACIONES, TIPOS_INCIDENTE, obtenerFormulario, calcularAvance, textoLista: EVAL.textoLista };
 
 // Preguntas a las que la administración les puede configurar opciones:
 // todos los campos de texto (y las columnas de texto de las tablas).

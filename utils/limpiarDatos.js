@@ -1,4 +1,5 @@
 const { obtenerFormulario } = require("../config/formularios");
+const { todasLasOpciones, normalizarLista } = require("../config/evaluacionInicial");
 
 // Solo deja pasar los campos que existen en la definición del formulario,
 // con tamaños razonables. Así nadie puede meter basura a la base desde el
@@ -35,6 +36,18 @@ function valorCampo(campo, v) {
         ...(valida && Number.isFinite(Number(v.precision)) ? { precision: Math.round(Number(v.precision)) } : {}),
         ...(valida ? { origen: v.origen === "gps" ? "gps" : "busqueda" } : {}),
       };
+    }
+    case "lista": {
+      const x = normalizarLista(v);
+      const validas = todasLasOpciones(campo);
+      let sel = [...new Set(x.sel.filter((o) => validas.includes(o)))];
+      if (campo.max) sel = sel.slice(0, campo.max);
+      const salida = { sel };
+      if (campo.otro) salida.otro = texto(x.otro, 200);
+      if (campo.detalle) salida.detalle = texto(x.detalle, 1500);
+      else if (typeof v === "string") salida.detalle = texto(v, 1500); // datos viejos de texto libre
+      for (const e of campo.extras || []) salida[e.id] = e.tipo === "seleccion" ? ((e.opciones || []).includes(x[e.id]) ? x[e.id] : "") : texto(x[e.id], 300);
+      return salida;
     }
     case "imagen":
       return typeof v === "string" && v.startsWith("/uploads/") ? v.slice(0, 300) : "";

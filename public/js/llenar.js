@@ -412,6 +412,7 @@
     if (c.tipo === "ubicacion") return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${controlUbicacion(DATOS[c.id], c.id)}</div>`;
     const v = DATOS[c.id];
 
+    if (c.tipo === "lista") return listaHTML(c, ancho);
     if (c.tipo === "casillas") {
       const marcadas = Array.isArray(v) ? v : [];
       return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span><div class="casillas">
@@ -458,6 +459,95 @@
       </div>`;
     }
     return `<label class="campo ${ancho}"><span>${esc(c.etiqueta)}</span>${controlSimple(c, v ?? "", c.id)}</label>`;
+  }
+
+  // ------------------------------------------------------------------ listas desplegables (SCI-201 punto 4)
+  // Se toca el recuadro, se despliega la lista por grupos y se marca.
+  function valorLista(c) {
+    let v = DATOS[c.id];
+    if (typeof v === "string") v = v.trim() ? { sel: [], detalle: v } : { sel: [] }; // datos viejos de texto libre
+    if (!v || typeof v !== "object") v = { sel: [] };
+    if (!Array.isArray(v.sel)) v.sel = [];
+    for (const e of c.extras || []) {
+      if (e.desdeDelegacion && !v[e.id] && (e.opciones || []).includes(INFO.incidente.delegacion)) v[e.id] = INFO.incidente.delegacion;
+    }
+    DATOS[c.id] = v;
+    return v;
+  }
+  const campoDe = (id) => F.campos.find((x) => x.id === id);
+  function resumenLista(c, v) {
+    const sel = v.sel.slice();
+    if (String(v.otro || "").trim()) sel.push("Otro: " + v.otro.trim());
+    if (!sel.length) return `<span class="lista-vacia">${SOLO_LECTURA ? "Sin selección" : "Toca para elegir"}</span>`;
+    return sel.map((x, i) => `<span class="lista-sel">${c.nombresSeleccion && c.nombresSeleccion[i] ? `<i>${esc(c.nombresSeleccion[i])}</i>` : ""}${esc(x)}</span>`).join("");
+  }
+  function listaHTML(c, ancho) {
+    const v = valorLista(c);
+    const dis = SOLO_LECTURA ? "disabled" : "";
+    const grupos = (c.grupos || []).map((g) => `<div class="lista-grupo" data-lista-grupo>
+        <div class="lista-grupo-t">${esc(g.titulo)}</div>
+        ${g.opciones.map((o) => {
+          const n = v.sel.indexOf(o);
+          return `<label class="lista-op ${n >= 0 ? "marcada" : ""}" data-texto="${esc(o.toLowerCase())}"><input type="checkbox" data-lista-op="${esc(c.id)}" value="${esc(o)}" ${n >= 0 ? "checked" : ""} ${dis}><span>${esc(o)}</span>${c.nombresSeleccion && n >= 0 ? `<em>${esc(c.nombresSeleccion[n])}</em>` : ""}</label>`;
+        }).join("")}
+      </div>`).join("");
+    const extras = (c.extras || []).map((e) => `<label class="campo lista-extra"><span>${esc(e.etiqueta)}</span>${e.tipo === "seleccion"
+      ? `<select data-ruta="${esc(c.id)}.${esc(e.id)}" ${dis}><option value="">— Elegir —</option>${e.opciones.map((o) => `<option ${o === v[e.id] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+      : `<input type="text" data-ruta="${esc(c.id)}.${esc(e.id)}" value="${esc(v[e.id] || "")}" ${dis} autocomplete="off">`}</label>`).join("");
+    return `<div class="campo ${ancho} lista-campo" style="margin-bottom:14px" data-lista="${esc(c.id)}">
+      <span class="campo-titulo">${esc(c.etiqueta)}</span>
+      <button type="button" class="lista-cuadro" data-lista-abrir="${esc(c.id)}" aria-expanded="false" ${SOLO_LECTURA ? 'tabindex="-1"' : ""}>
+        <span class="lista-resumen">${resumenLista(c, v)}</span>${SOLO_LECTURA ? "" : `<b class="lista-flecha" aria-hidden="true"></b>`}
+      </button>
+      ${SOLO_LECTURA ? "" : `<div class="lista-panel oculto" data-lista-panel="${esc(c.id)}">
+        ${c.ayuda ? `<div class="ayuda lista-ayuda">${esc(c.ayuda)}</div>` : ""}
+        <input type="search" class="lista-buscar" placeholder="Buscar en la lista…" data-lista-buscar="${esc(c.id)}" autocomplete="off">
+        <div class="lista-opciones">${grupos}</div>
+        ${c.otro ? `<label class="campo lista-otro"><span>Otro (escribe si no está en la lista)</span><input type="text" data-ruta="${esc(c.id)}.otro" value="${esc(v.otro || "")}" autocomplete="off"></label>` : ""}
+        <button type="button" class="btn btn-oscuro btn-chico lista-listo" data-lista-cerrar="${esc(c.id)}">Listo</button>
+      </div>`}
+      ${extras ? `<div class="lista-extras">${extras}</div>` : ""}
+      ${c.detalle ? `<label class="campo lista-detalle"><span>${esc(c.detalle)}</span><textarea data-ruta="${esc(c.id)}.detalle" ${dis} rows="2">${esc(v.detalle || "")}</textarea></label>`
+        : v.detalle ? `<div class="ayuda">Anotado antes: ${esc(v.detalle)}</div>` : ""}
+    </div>`;
+  }
+  function refrescarLista(id) {
+    const c = campoDe(id), v = valorLista(c);
+    const caja = document.querySelector(`[data-lista="${CSS.escape(id)}"]`);
+    if (!caja) return;
+    caja.querySelector(".lista-resumen").innerHTML = resumenLista(c, v);
+    caja.querySelectorAll("[data-lista-op]").forEach((cb) => {
+      const n = v.sel.indexOf(cb.value);
+      cb.checked = n >= 0;
+      const lab = cb.closest(".lista-op");
+      lab.classList.toggle("marcada", n >= 0);
+      lab.querySelector("em")?.remove();
+      if (c.nombresSeleccion && n >= 0) lab.insertAdjacentHTML("beforeend", `<em>${esc(c.nombresSeleccion[n])}</em>`);
+    });
+  }
+  function abrirLista(id, abrir) {
+    document.querySelectorAll("[data-lista-panel]").forEach((p) => {
+      const esta = p.dataset.listaPanel === id;
+      const mostrar = esta && (abrir === undefined ? p.classList.contains("oculto") : abrir);
+      p.classList.toggle("oculto", !mostrar);
+      p.closest("[data-lista]").querySelector(".lista-cuadro").setAttribute("aria-expanded", String(mostrar));
+      p.closest("[data-lista]").classList.toggle("abierta", mostrar);
+    });
+  }
+  function marcarOpcionLista(cb) {
+    const c = campoDe(cb.dataset.listaOp), v = valorLista(c);
+    if (cb.checked) {
+      if (!v.sel.includes(cb.value)) {
+        if (c.max && v.sel.length >= c.max) {
+          // Ya hay principal y secundaria: la nueva toma el lugar de la secundaria
+          SCI.aviso(`Solo ${c.max}: ${(c.nombresSeleccion || []).join(" y ").toLowerCase()}. Se cambió la ${(c.nombresSeleccion || [])[c.max - 1]?.toLowerCase() || "última"}.`);
+          v.sel = v.sel.slice(0, c.max - 1);
+        }
+        v.sel.push(cb.value);
+      }
+    } else v.sel = v.sel.filter((x) => x !== cb.value);
+    refrescarLista(c.id);
+    cambio();
   }
 
   function filaHTML(c, fila, n) {
@@ -521,11 +611,19 @@
       refrescarChips(el.dataset.ruta);
       if (el.dataset.ruta.endsWith(".texto")) TEXTO_AUTOMATICO.delete(el.dataset.ruta.slice(0, -6)); // ya lo escribió la persona
       if (el.dataset.catalogo && el.value.length >= 2) sugerir(el.dataset.catalogo, el.value);
+      if (el.dataset.ruta.endsWith(".otro") && campoDe(el.dataset.ruta.split(".")[0])?.tipo === "lista") refrescarLista(el.dataset.ruta.split(".")[0]);
+    }
+    if (el.dataset.listaBuscar !== undefined && el.dataset.listaBuscar) {
+      const q = el.value.trim().toLowerCase();
+      const panel = el.closest("[data-lista-panel]");
+      panel.querySelectorAll(".lista-op").forEach((l) => l.classList.toggle("oculto", !!q && !l.dataset.texto.includes(q)));
+      panel.querySelectorAll("[data-lista-grupo]").forEach((g) => g.classList.toggle("oculto", !g.querySelector(".lista-op:not(.oculto)")));
     }
   });
   document.addEventListener("change", async (e) => {
     const el = e.target;
     if (SOLO_LECTURA) return;
+    if (el.dataset.listaOp) { marcarOpcionLista(el); return; }
     if (el.dataset.casilla) {
       const id = el.dataset.casilla;
       DATOS[id] = [...document.querySelectorAll(`[data-casilla="${CSS.escape(id)}"]:checked`)].map((x) => x.value);
@@ -547,6 +645,8 @@
     if (b.dataset.ubicBuscar) { buscarLugar(b.dataset.ubicBuscar); return; }
     if (b.dataset.ubicQuitar) { quitarPunto(b.dataset.ubicQuitar); return; }
     if (b.dataset.chip) { tocarChip(b); return; }
+    if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
+    if (b.dataset.listaCerrar) { abrirLista(b.dataset.listaCerrar, false); return; }
     if (b.dataset.ahora) {
       asignarRuta(b.dataset.ahora, new Date().toISOString());
       b.previousElementSibling.value = aLocalInput(new Date());
@@ -590,6 +690,11 @@
       li.closest("ul").innerHTML = "";
       document.querySelector(`[data-ubic-caja="${CSS.escape(ruta)}"]`)?.classList.add("oculto");
     }
+  });
+  // Tocar fuera de una lista abierta la cierra
+  document.addEventListener("click", (e) => {
+    const abierta = document.querySelector("[data-lista].abierta");
+    if (abierta && !abierta.contains(e.target)) abrirLista("", false);
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.ubicQ) { e.preventDefault(); buscarLugar(e.target.dataset.ubicQ); }
