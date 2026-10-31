@@ -1,8 +1,8 @@
 // =====================================================================
 //  SCI-201 · Punto 4: Evaluación inicial
 //  Listas de opciones más comunes en Baja California. El responsable toca
-//  el recuadro, se despliega la lista y marca. Siempre puede escribir
-//  "Otro" y un detalle libre.
+//  el recuadro y ve solo los títulos de cada grupo; al tocar un título se
+//  despliegan sus opciones. Siempre puede escribir "Otro".
 // =====================================================================
 
 const MUNICIPIOS = ["Tijuana", "Playas de Rosarito", "Tecate", "Ensenada", "San Quintín", "San Felipe", "Mexicali"];
@@ -13,7 +13,7 @@ const NATURALEZA = {
   tipo: "lista",
   max: 2, // una principal y, opcional, una secundaria
   nombresSeleccion: ["Principal", "Secundaria"],
-  ayuda: "Elige una principal y, si aplica, una secundaria.",
+  ayuda: "Toca un grupo para ver sus opciones. Elige una principal y, si aplica, una secundaria.",
   grupos: [
     { titulo: "Geológicos", opciones: [
       "Sismo",
@@ -61,39 +61,46 @@ const NATURALEZA = {
     ] },
   ],
   otro: true,
-  detalle: "Detalle (opcional)",
 };
 
 const AMENAZAS = {
   id: "amenazas",
   etiqueta: "4. Evaluación inicial — Amenazas presentes",
   tipo: "lista",
-  ayuda: "Marca todas las que apliquen.",
+  ayuda: "Toca un grupo para ver sus opciones. Marca todas las que apliquen.",
   grupos: [
-    { titulo: "Para la población y el personal", opciones: [
+    { titulo: "Estructuras y terreno", opciones: [
       "Riesgo de colapso estructural",
       "Réplicas sísmicas",
       "Nuevos deslizamientos de ladera",
+      "Escombros y objetos punzocortantes",
+    ] },
+    { titulo: "Agua", opciones: [
       "Corrientes de agua / arrastre",
       "Aumento del nivel del agua",
+    ] },
+    { titulo: "Fuego, gas y electricidad", opciones: [
       "Propagación del fuego",
       "Humo / mala calidad del aire",
       "Cambio de dirección del viento",
       "Explosión secundaria",
       "Atmósfera tóxica o inflamable",
-      "Cables eléctricos expuestos / energizados",
       "Fuga de gas activa",
+      "Cables eléctricos expuestos / energizados",
+    ] },
+    { titulo: "Clima y visibilidad", opciones: [
       "Temperatura extrema (calor o frío)",
       "Visibilidad reducida (niebla, humo, noche)",
+      "Estrés térmico o fatiga del personal",
+    ] },
+    { titulo: "Personas y entorno", opciones: [
       "Tráfico vehicular en la zona de trabajo",
       "Inseguridad / violencia en la zona",
       "Multitud / aglomeración",
       "Animales (perros, fauna silvestre, abejas)",
       "Agentes biológicos / riesgo de contagio",
-      "Escombros y objetos punzocortantes",
-      "Estrés térmico o fatiga del personal",
     ] },
-    { titulo: "Para servicios e infraestructura", opciones: [
+    { titulo: "Servicios e infraestructura", opciones: [
       "Daño a red eléctrica",
       "Daño a red de agua o drenaje",
       "Interrupción de comunicaciones / telefonía",
@@ -102,33 +109,40 @@ const AMENAZAS = {
     ] },
   ],
   otro: true,
-  detalle: "Detalle (opcional)",
 };
 
 const AREAS_AFECTADAS = {
   id: "areasAfectadas",
   etiqueta: "4. Evaluación inicial — Áreas afectadas",
   tipo: "lista",
-  ayuda: "Marca el tipo de zona; abajo el municipio, la magnitud y la colonia.",
+  ayuda: "Toca un grupo para ver sus opciones.",
   grupos: [
-    { titulo: "Tipo de zona", opciones: [
+    { titulo: "Vivienda y población", opciones: [
       "Zona habitacional",
       "Asentamiento irregular",
+      "Albergue / casa del migrante",
+    ] },
+    { titulo: "Comercio, industria y servicios", opciones: [
       "Zona comercial",
       "Zona industrial / parque industrial",
       "Zona escolar",
       "Hospital / centro de salud",
+      "Instalación gubernamental",
+    ] },
+    { titulo: "Turismo y espacios públicos", opciones: [
       "Zona turística / playa",
+      "Espacio público (parque, plaza, estadio)",
+    ] },
+    { titulo: "Campo, cerros y agua", opciones: [
       "Zona agrícola / campos de cultivo",
       "Zona forestal / cerros / sierra",
       "Cauce de río, arroyo o canal",
       "Zona costera",
+    ] },
+    { titulo: "Vialidades y frontera", opciones: [
       "Carretera / autopista",
       "Vialidad urbana principal",
       "Garita / cruce fronterizo",
-      "Albergue / casa del migrante",
-      "Instalación gubernamental",
-      "Espacio público (parque, plaza, estadio)",
     ] },
   ],
   otro: true,
@@ -149,19 +163,23 @@ const AISLAMIENTO = {
   id: "aislamiento",
   etiqueta: "4. Evaluación inicial — Aislamiento perimetral",
   tipo: "lista",
-  ayuda: "Marca las medidas tomadas; abajo el radio y quién lo controla.",
+  ayuda: "Toca un grupo para ver sus opciones.",
   grupos: [
-    { titulo: "Medidas de aislamiento", opciones: [
+    { titulo: "Perímetro y zonas de trabajo", opciones: [
       "Perímetro establecido (cinta / conos)",
       "Zonas de trabajo delimitadas (caliente, tibia, fría)",
+      "Control de acceso peatonal",
+      "Aislamiento aún no establecido",
+    ] },
+    { titulo: "Vialidades", opciones: [
       "Cierre total de vialidad",
       "Cierre parcial de vialidad / carril",
       "Desvío vehicular",
-      "Control de acceso peatonal",
+      "Corredor de acceso y salida para unidades de emergencia",
+    ] },
+    { titulo: "Población", opciones: [
       "Evacuación de la zona",
       "Resguardo de la población en sitio",
-      "Corredor de acceso y salida para unidades de emergencia",
-      "Aislamiento aún no establecido",
     ] },
   ],
   otro: true,
@@ -174,7 +192,6 @@ const AISLAMIENTO = {
       "Protección Civil", "Cruz Roja", "Ejército / Marina", "Seguridad privada", "Varias corporaciones",
     ] },
   ],
-  detalle: "Detalle (calles que delimitan, puntos de control)",
 };
 
 // ---------------------------------------------------------------- utilidades del tipo "lista"

@@ -484,13 +484,20 @@
   function listaHTML(c, ancho) {
     const v = valorLista(c);
     const dis = SOLO_LECTURA ? "disabled" : "";
-    const grupos = (c.grupos || []).map((g) => `<div class="lista-grupo" data-lista-grupo>
-        <div class="lista-grupo-t">${esc(g.titulo)}</div>
+    // Primero solo se ven los títulos de los grupos; al tocar uno se despliegan sus opciones
+    const unGrupo = (c.grupos || []).length === 1;
+    const grupos = (c.grupos || []).map((g) => {
+      const cuenta = g.opciones.filter((o) => v.sel.includes(o)).length;
+      return `<div class="lista-grupo" data-lista-grupo>
+        ${unGrupo ? "" : `<button type="button" class="lista-grupo-t" data-grupo-abrir="1" aria-expanded="false"><span>${esc(g.titulo)}</span><span class="lista-cuenta ${cuenta ? "" : "oculto"}">${cuenta}</span><b class="lista-flecha" aria-hidden="true"></b></button>`}
+        <div class="lista-grupo-ops ${unGrupo ? "" : "oculto"}">
         ${g.opciones.map((o) => {
           const n = v.sel.indexOf(o);
           return `<label class="lista-op ${n >= 0 ? "marcada" : ""}" data-texto="${esc(o.toLowerCase())}"><input type="checkbox" data-lista-op="${esc(c.id)}" value="${esc(o)}" ${n >= 0 ? "checked" : ""} ${dis}><span>${esc(o)}</span>${c.nombresSeleccion && n >= 0 ? `<em>${esc(c.nombresSeleccion[n])}</em>` : ""}</label>`;
         }).join("")}
-      </div>`).join("");
+        </div>
+      </div>`;
+    }).join("");
     const extras = (c.extras || []).map((e) => `<label class="campo lista-extra"><span>${esc(e.etiqueta)}</span>${e.tipo === "seleccion"
       ? `<select data-ruta="${esc(c.id)}.${esc(e.id)}" ${dis}><option value="">— Elegir —</option>${e.opciones.map((o) => `<option ${o === v[e.id] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`
       : `<input type="text" data-ruta="${esc(c.id)}.${esc(e.id)}" value="${esc(v[e.id] || "")}" ${dis} autocomplete="off">`}</label>`).join("");
@@ -501,7 +508,6 @@
       </button>
       ${SOLO_LECTURA ? "" : `<div class="lista-panel oculto" data-lista-panel="${esc(c.id)}">
         ${c.ayuda ? `<div class="ayuda lista-ayuda">${esc(c.ayuda)}</div>` : ""}
-        <input type="search" class="lista-buscar" placeholder="Buscar en la lista…" data-lista-buscar="${esc(c.id)}" autocomplete="off">
         <div class="lista-opciones">${grupos}</div>
         ${c.otro ? `<label class="campo lista-otro"><span>Otro (escribe si no está en la lista)</span><input type="text" data-ruta="${esc(c.id)}.otro" value="${esc(v.otro || "")}" autocomplete="off"></label>` : ""}
         <button type="button" class="btn btn-oscuro btn-chico lista-listo" data-lista-cerrar="${esc(c.id)}">Listo</button>
@@ -516,6 +522,11 @@
     const caja = document.querySelector(`[data-lista="${CSS.escape(id)}"]`);
     if (!caja) return;
     caja.querySelector(".lista-resumen").innerHTML = resumenLista(c, v);
+    caja.querySelectorAll("[data-lista-grupo]").forEach((g) => {
+      const n = [...g.querySelectorAll("[data-lista-op]")].filter((cb) => v.sel.includes(cb.value)).length;
+      const b = g.querySelector(".lista-cuenta");
+      if (b) { b.textContent = n; b.classList.toggle("oculto", !n); }
+    });
     caja.querySelectorAll("[data-lista-op]").forEach((cb) => {
       const n = v.sel.indexOf(cb.value);
       cb.checked = n >= 0;
@@ -613,12 +624,6 @@
       if (el.dataset.catalogo && el.value.length >= 2) sugerir(el.dataset.catalogo, el.value);
       if (el.dataset.ruta.endsWith(".otro") && campoDe(el.dataset.ruta.split(".")[0])?.tipo === "lista") refrescarLista(el.dataset.ruta.split(".")[0]);
     }
-    if (el.dataset.listaBuscar !== undefined && el.dataset.listaBuscar) {
-      const q = el.value.trim().toLowerCase();
-      const panel = el.closest("[data-lista-panel]");
-      panel.querySelectorAll(".lista-op").forEach((l) => l.classList.toggle("oculto", !!q && !l.dataset.texto.includes(q)));
-      panel.querySelectorAll("[data-lista-grupo]").forEach((g) => g.classList.toggle("oculto", !g.querySelector(".lista-op:not(.oculto)")));
-    }
   });
   document.addEventListener("change", async (e) => {
     const el = e.target;
@@ -646,6 +651,18 @@
     if (b.dataset.ubicQuitar) { quitarPunto(b.dataset.ubicQuitar); return; }
     if (b.dataset.chip) { tocarChip(b); return; }
     if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
+    if (b.dataset.grupoAbrir) {
+      // Un grupo abierto a la vez, para que el cuadro quede pequeño
+      const grupo = b.closest("[data-lista-grupo]");
+      const abrir = b.getAttribute("aria-expanded") !== "true";
+      grupo.parentElement.querySelectorAll("[data-lista-grupo]").forEach((g) => {
+        const esta = g === grupo && abrir;
+        g.querySelector(".lista-grupo-ops").classList.toggle("oculto", !esta);
+        g.querySelector("[data-grupo-abrir]")?.setAttribute("aria-expanded", String(esta));
+        g.classList.toggle("abierto", esta);
+      });
+      return;
+    }
     if (b.dataset.listaCerrar) { abrirLista(b.dataset.listaCerrar, false); return; }
     if (b.dataset.ahora) {
       asignarRuta(b.dataset.ahora, new Date().toISOString());

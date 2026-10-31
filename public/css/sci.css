@@ -467,7 +467,7 @@ body.vista-ancha .contenedor { max-width: 1600px; }
 .lista-sel { display: inline-flex; align-items: center; gap: 6px; background: #fde8eb; color: var(--rojo-osc); border-radius: 99px; padding: 4px 10px; font-size: .84rem; font-weight: 600; line-height: 1.25; }
 .lista-sel i { font-style: normal; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; background: var(--rojo); color: #fff; border-radius: 99px; padding: 1px 6px; }
 .lista-flecha { width: 10px; height: 10px; border-right: 2px solid var(--suave); border-bottom: 2px solid var(--suave); transform: rotate(45deg); margin: -4px 4px 0; transition: transform .15s; flex: none; }
-.lista-campo.abierta .lista-flecha { transform: rotate(-135deg); margin-top: 4px; }
+.lista-campo.abierta .lista-cuadro .lista-flecha { transform: rotate(-135deg); margin-top: 4px; }
 .lista-panel { margin-top: 6px; border: 1px solid var(--linea); border-radius: 12px; background: #fff; box-shadow: 0 10px 28px rgba(20, 24, 31, .12); padding: 10px; }
 .lista-ayuda { margin: 0 2px 8px; }
 .lista-buscar { width: 100%; margin-bottom: 8px; }
@@ -486,3 +486,13 @@ body.vista-ancha .contenedor { max-width: 1600px; }
 .lista-extra, .lista-detalle { margin-top: 0; }
 .lista-detalle { margin-top: 10px; }
 .lista-op.oculto, .lista-grupo.oculto { display: none; }
+/* Grupos plegables: primero solo títulos, al tocar se abren sus opciones */
+.lista-opciones { max-height: none; overflow: visible; }
+.lista-grupo + .lista-grupo { margin-top: 6px; }
+button.lista-grupo-t { position: static; width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid var(--linea); background: #f7f8fa; color: var(--texto); font: inherit; font-size: .95rem; font-weight: 700; letter-spacing: 0; text-transform: none; padding: 12px 12px; border-radius: 10px; cursor: pointer; text-align: left; }
+button.lista-grupo-t span:first-child { flex: 1; }
+.lista-grupo.abierto button.lista-grupo-t { background: #fff5f6; border-color: #f4b8c2; color: var(--rojo-osc); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.lista-grupo.abierto .lista-flecha { transform: rotate(-135deg); margin-top: 4px; }
+.lista-cuenta { min-width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--rojo); color: #fff; font-size: .75rem; font-weight: 800; padding: 0 6px; }
+.lista-grupo-ops { border: 1px solid #f4b8c2; border-top: 0; border-radius: 0 0 10px 10px; padding: 2px 4px; }
+.lista-grupo:only-child .lista-grupo-ops { border: 0; padding: 0; }
