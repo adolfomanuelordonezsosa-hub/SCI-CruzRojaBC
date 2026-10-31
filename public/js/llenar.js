@@ -446,6 +446,7 @@
     if (c.tipo === "ubicacion") return `<div class="campo ${ancho}" style="margin-bottom:14px"><span class="campo-titulo">${esc(c.etiqueta)}</span>${controlUbicacion(DATOS[c.id], c.id)}</div>`;
     const v = DATOS[c.id];
 
+    if (c.selectorPersonal) return personalHTML(c, ancho);
     if (c.tipo === "lista") return listaHTML(c, ancho);
     if (c.tipo === "desde201") return desde201HTML(c, ancho);
     if (c.tipo === "clima") return climaHTML(c, ancho);
@@ -713,6 +714,54 @@
     cambio();
   }
 
+  // ------------------------------------------------------------------ SCI-214: lista de personal desde el padrón de Cruz Roja
+  let PADRON = null;
+  const lineaPersona = (p) => `• ${p.nombre}${p.nivel ? " (" + p.nivel + ")" : ""}`;
+  const nombreDeLinea = (l) => l.replace(/^\s*[•\-]\s*/, "").replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase();
+  function personalHTML(c, ancho) {
+    const v = String(DATOS[c.id] || "");
+    return `<div class="campo ${ancho}" style="margin-bottom:14px" data-personal="${esc(c.id)}"><span class="campo-titulo">${esc(c.etiqueta)}</span>
+      <textarea rows="${Math.max(3, v.split("\n").length + 1)}" data-ruta="${esc(c.id)}" ${SOLO_LECTURA ? "disabled" : ""} placeholder="Un nombre por renglón">${esc(v)}</textarea>
+      ${SOLO_LECTURA ? "" : `<button type="button" class="btn btn-borde btn-chico" style="margin-top:6px" data-personal-abrir="${esc(c.id)}">Elegir del personal de Cruz Roja</button>
+      <div class="per-picker oculto" data-personal-caja="${esc(c.id)}">
+        <input type="search" placeholder="Buscar por nombre, nivel o curso (ej. SCI, triage)" data-personal-buscar="${esc(c.id)}" autocomplete="off">
+        <div class="per-lista" data-personal-lista="${esc(c.id)}"><p class="ayuda">Cargando personal…</p></div>
+        <button type="button" class="btn btn-oscuro btn-chico" style="margin-top:8px;width:100%" data-personal-abrir="${esc(c.id)}">Listo</button>
+      </div>`}
+    </div>`;
+  }
+  function pintarPadron(id) {
+    const caja = document.querySelector(`[data-personal-lista="${CSS.escape(id)}"]`);
+    if (!caja) return;
+    if (!PADRON || !PADRON.length) { caja.innerHTML = `<p class="ayuda">Todavía no hay padrón cargado. La administración lo sube en el menú «Personal». Puedes escribir los nombres arriba.</p>`; return; }
+    const q = (document.querySelector(`[data-personal-buscar="${CSS.escape(id)}"]`)?.value || "").trim().toLowerCase();
+    const elegidos = new Set(String(DATOS[id] || "").split("\n").map(nombreDeLinea).filter(Boolean));
+    let grupo = "", html = "";
+    PADRON.forEach((p, i) => {
+      if (q && ![p.nombre, p.nivel, p.cursos.join(" ")].join(" ").toLowerCase().includes(q)) return;
+      if (p.delegacion !== grupo) { grupo = p.delegacion; html += `<div class="per-grupo">${esc(grupo || "Sin delegación")}${grupo === INFO.incidente.delegacion ? " (delegación del reporte)" : ""}</div>`; }
+      html += `<label class="per-op"><input type="checkbox" data-personal-op="${esc(id)}" data-i="${i}" ${elegidos.has(p.nombre.toLowerCase()) ? "checked" : ""}><span>${esc(p.nombre)}<small>${esc([p.nivel, p.cursos.filter((x) => /SCI|Triage|peligrosos|Radio|EDAN|PHTLS/.test(x)).join(", ")].filter(Boolean).join(" · "))}</small></span></label>`;
+    });
+    caja.innerHTML = html || `<p class="ayuda">Nadie coincide con la búsqueda.</p>`;
+  }
+  async function abrirPadron(id) {
+    const caja = document.querySelector(`[data-personal-caja="${CSS.escape(id)}"]`);
+    caja.classList.toggle("oculto");
+    if (caja.classList.contains("oculto")) return;
+    if (!PADRON) { try { PADRON = await api(`/api/llenar/${encodeURIComponent(TOKEN)}/personal`); } catch { PADRON = []; } }
+    pintarPadron(id);
+  }
+  function marcarPersonal(cb) {
+    const id = cb.dataset.personalOp, p = PADRON[Number(cb.dataset.i)];
+    let lineas = String(DATOS[id] || "").split("\n").filter((l) => l.trim());
+    lineas = lineas.filter((l) => nombreDeLinea(l) !== p.nombre.toLowerCase());
+    if (cb.checked) lineas.push(lineaPersona(p));
+    DATOS[id] = lineas.join("\n");
+    const t = document.querySelector(`[data-personal="${CSS.escape(id)}"] textarea`);
+    if (t) { t.value = DATOS[id]; t.rows = Math.max(3, lineas.length + 1); }
+    cambio();
+  }
+
   // ------------------------------------------------------------------ persona del organigrama (ej. SCI-211 ¿quién solicitó?)
   function controlPersona(valor, ruta) {
     const gente = (INFO.organigrama || []).filter((e) => e.nombre).map((e) => `${e.nombre} (${e.puesto}${e.etiqueta ? " — " + e.etiqueta : ""})`);
@@ -774,18 +823,33 @@
     asignarRuta(base + ".observaciones", h.obs);
     pintarConservandoScroll();
     cambio();
-    // Punto en el mapa a partir de la dirección (sin coordenadas inventadas)
-    if (/confirmar/i.test(h.direccion)) return;
-    try {
-      const q = h.direccion.replace(/\(.*?\)/g, "");
-      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&viewbox=-118.6,33.0,-112.5,27.9&bounded=1&q=${encodeURIComponent(h.nombre + ", " + h.municipio + ", Baja California")}`);
-      let res = r.ok ? await r.json() : [];
-      if (!res.length) {
-        const r2 = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&viewbox=-118.6,33.0,-112.5,27.9&bounded=1&q=${encodeURIComponent(q)}`);
-        res = r2.ok ? await r2.json() : [];
-      }
-      if (res.length && leerRuta(ruta) === h.nombre) fijarPunto(base + ".ubicacion", { lat: Number(res[0].lat), lng: Number(res[0].lon), origen: "busqueda" }, false, true, h.direccion);
-    } catch { /* sin internet: queda la dirección escrita */ }
+    // Punto en el mapa a partir del nombre o la dirección (OpenStreetMap; sin coordenadas inventadas)
+    const punto = await ubicarHospital(h);
+    if (leerRuta(ruta) !== h.nombre) return;
+    if (punto) fijarPunto(base + ".ubicacion", { lat: punto.lat, lng: punto.lng, origen: "busqueda" }, false, true, h.direccion);
+    else SCI.aviso("No se encontró el punto en el mapa. Toca «Buscar lugar» o toca el mapa para ponerlo.", 5000);
+  }
+
+  // Se intenta con varias búsquedas (de la más exacta a la más general) dentro de Baja California
+  async function ubicarHospital(h) {
+    if (Number.isFinite(h.lat) && Number.isFinite(h.lng)) return { lat: h.lat, lng: h.lng };
+    const ciudad = h.municipio;
+    const calle = h.direccion.split(",")[0].replace(/\(.*?\)/g, "").replace(/\bS\/N\b/gi, "").replace(/\bNo\.\s*/gi, "").trim();
+    const colonia = (h.direccion.match(/(Col\.|Fracc\.|Zona)[^,]*/i) || [""])[0].replace(/^(Col\.|Fracc\.)\s*/i, "");
+    const consultas = [
+      `q=${encodeURIComponent(h.nombre + ", " + ciudad + ", Baja California")}`,
+      `q=${encodeURIComponent(h.nombre.replace(/\s+(No\.|—).*$/, "") + " " + ciudad)}`,
+      /confirmar/i.test(calle) ? "" : `street=${encodeURIComponent(calle)}&city=${encodeURIComponent(ciudad)}&state=Baja%20California`,
+      colonia ? `q=${encodeURIComponent(colonia + ", " + ciudad + ", Baja California")}` : "",
+    ].filter(Boolean);
+    for (const c of consultas) {
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=mx&accept-language=es&viewbox=-118.6,33.0,-112.5,27.9&bounded=1&${c}`);
+        const res = r.ok ? await r.json() : [];
+        if (res.length) return { lat: Number(res[0].lat), lng: Number(res[0].lon) };
+      } catch { return null; } // sin internet
+    }
+    return null;
   }
 
   // ------------------------------------------------------------------ SCI-202 punto 11: sale del SCI-201
@@ -982,6 +1046,7 @@
   document.addEventListener("input", (e) => {
     const el = e.target;
     if (SOLO_LECTURA) return;
+    if (el.dataset.personalBuscar) { pintarPadron(el.dataset.personalBuscar); return; }
     if (el.dataset.planTexto) {
       const it = valorPlan(campoDe(el.dataset.planTexto)).items.find((x) => x.id === el.dataset.pid);
       if (it) { it.texto = el.value; cambio(); }
@@ -1002,6 +1067,7 @@
     if (el.dataset.listaOp) { marcarOpcionLista(el); return; }
     if (el.dataset.hospital) { elegirHospital(el); return; }
     if (el.dataset.persona) { elegirPersona(el); return; }
+    if (el.dataset.personalOp) { marcarPersonal(el); return; }
     if (el.dataset.planOp) { cambiarPlan(campoDe(el.dataset.planOp), el.value, el.checked); return; }
     if (el.dataset.casilla) {
       const id = el.dataset.casilla;
@@ -1035,6 +1101,7 @@
     if (b.dataset.chip) { tocarChip(b); return; }
     if (b.dataset.otroMostrar) { const caja = b.nextElementSibling; caja.classList.remove("oculto"); b.remove(); caja.querySelector("input,textarea")?.focus(); return; }
     if (b.dataset.listaAbrir) { abrirLista(b.dataset.listaAbrir); return; }
+    if (b.dataset.personalAbrir) { abrirPadron(b.dataset.personalAbrir); return; }
     if (b.dataset.climaActualizar) { consultarClima(b.dataset.climaActualizar); return; }
     if (b.dataset.climaGps) {
       const id = b.dataset.climaGps;

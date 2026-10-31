@@ -286,7 +286,8 @@ const FORMULARIOS = [
       { id: "personaCargo", etiqueta: "6. Nombre de persona a cargo", tipo: "texto", ancho: "tercio", sugerirDe: "responsable" },
       { id: "posicion", etiqueta: "7. Posición", tipo: "texto", ancho: "tercio", sugerirDe: "responsable.posicion" },
       { id: "institucion", etiqueta: "Institución a la que pertenece", tipo: "seleccion", opciones: INSTITUCIONES, ancho: "tercio", porDefecto: "Cruz Roja Mexicana" },
-      { id: "personalAsignado", etiqueta: "8. Lista de personal asignado", tipo: "area" },
+      // Se elige del padrón de Cruz Roja (menú Personal del panel); también se puede escribir
+      { id: "personalAsignado", etiqueta: "8. Lista de personal asignado", tipo: "area", selectorPersonal: true },
       {
         id: "eventos", etiqueta: "9. Registro cronológico de actividades / eventos principales", tipo: "tabla",
         columnas: [

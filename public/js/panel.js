@@ -37,7 +37,7 @@
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
     $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
-    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion", "organigrama"].includes(inicial) ? inicial : "activos");
+    mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion", "organigrama", "personal"].includes(inicial) ? inicial : "activos");
   }
 
   async function actualizarContadores() {
@@ -47,6 +47,41 @@
       $("cuentaCerrados").textContent = r.cerrados;
     } catch {}
   }
+
+  // ------------------------------------------------------------------ personal (padrón CSV)
+  let PADRON = [];
+  async function cargarPersonal() {
+    try { PADRON = await SCI.api("/api/admin/personal/padron"); } catch (e) { SCI.aviso(e.message); PADRON = []; }
+    const dels = [...new Set(PADRON.map((p) => p.delegacion))].sort();
+    const sel = $("perDelegacion"), actual = sel.value;
+    sel.innerHTML = `<option value="">Todas las delegaciones (${PADRON.length})</option>` + dels.map((d) => `<option ${d === actual ? "selected" : ""}>${esc(d)}</option>`).join("");
+    pintarPersonal();
+  }
+  function pintarPersonal() {
+    const q = $("perBuscar").value.trim().toLowerCase(), d = $("perDelegacion").value;
+    const lista = PADRON.filter((p) => (!d || p.delegacion === d) && (!q || [p.nombre, p.nivel, (p.cursos || []).join(" ")].join(" ").toLowerCase().includes(q)));
+    $("perTabla").innerHTML = PADRON.length
+      ? `<tr><th>Nombre</th><th>Delegación</th><th>Nivel</th><th>Cursos</th><th>Instructor</th><th>Disponible 15 días</th></tr>` +
+        lista.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.delegacion)}</td><td>${esc(p.nivel)}</td><td><small>${esc((p.cursos || []).join(", ")) || "—"}</small></td><td>${esc(p.instructor || "")}</td><td>${esc(p.disponible || "")}</td></tr>`).join("")
+      : `<tr><td class="vacio">Todavía no se ha subido el padrón.</td></tr>`;
+  }
+  $("perBuscar").addEventListener("input", pintarPersonal);
+  $("perDelegacion").addEventListener("change", pintarPersonal);
+  $("perArchivo").addEventListener("change", async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = "";
+    if (!archivo) return;
+    const buf = await archivo.arrayBuffer();
+    // Excel en Windows guarda el CSV con acentos en "Windows-1252"; si no es UTF-8 válido se lee así
+    let texto;
+    try { texto = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { texto = new TextDecoder("windows-1252").decode(buf); }
+    $("perResultado").innerHTML = `<p class="ayuda">Subiendo…</p>`;
+    try {
+      const r = await SCI.api("/api/admin/personal/importar", { method: "POST", body: { texto } });
+      $("perResultado").innerHTML = `<div class="aviso-ok">Se cargaron <b>${r.total}</b> personas: ${Object.entries(r.porDelegacion).map(([k, v]) => `${esc(k)} ${v}`).join(", ")}.${r.duplicados ? ` Se juntaron ${r.duplicados} repetido(s).` : ""}</div>` + (r.avisos.length ? `<ul class="ayuda">${r.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : "");
+      cargarPersonal();
+    } catch (ex) { $("perResultado").innerHTML = `<p class="error">${esc(ex.message)}</p>`; }
+  });
 
   // ------------------------------------------------------------------ navegación
   function mostrarVista(v) {
@@ -59,6 +94,7 @@
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
     if (v === "configuracion") cargarConfiguracion();
+    if (v === "personal") cargarPersonal();
     document.body.classList.toggle("vista-ancha", v === "organigrama" || v === "crear");
     if (v === "organigrama") OrgSCI.pintarReferencia($("orgReferencia"));
     else OrgSCI.cerrarPanel();

@@ -16,6 +16,7 @@ const mongoose = require("mongoose");
 const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
 const { padresPermitidos, limpiarPersonas, aplicarPlan } = require("./organigrama");
 const CARPETA_SCI = path.join(__dirname, "..", "uploads", "sci");
+const { procesarPadron, clave: claveNombre } = require("../utils/personalCsv");
 
 const router = express.Router();
 router.use(requiereSesion);
@@ -443,6 +444,41 @@ router.get("/incidentes/:id/word", async (req, res, next) => {
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${nombre}"`);
     res.send(buffer);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- padrón de personal (CSV)
+// Se sube el Excel guardado como CSV. Se guarda en la base de datos (no en
+// el código) y reemplaza al padrón anterior de las delegaciones que trae.
+router.post("/personal/importar", soloAdmin, async (req, res, next) => {
+  try {
+    const texto = String(req.body?.texto || "");
+    if (texto.length < 20 || texto.length > 4 * 1024 * 1024) return res.status(400).json({ error: "Archivo vacío o demasiado grande." });
+    const { personas, duplicados, avisos } = procesarPadron(texto);
+    if (!personas.length) return res.status(400).json({ error: "No se encontró personal en el archivo." });
+    const delegaciones = [...new Set(personas.map((p) => p.delegacion))];
+    // Se reemplaza solo lo que vino de un padrón de esas delegaciones
+    await Catalogo.deleteMany({ tipo: "personal", "datos.origen": "padron", delegacion: { $in: delegaciones } });
+    const usadas = new Set();
+    const docs = personas.map((p) => {
+      let k = "padron-" + claveNombre(p.nombre).replace(/ /g, "-");
+      while (usadas.has(k)) k += "-2";
+      usadas.add(k);
+      return { tipo: "personal", clave: k, texto: p.nombre, delegacion: p.delegacion, datos: { origen: "padron", puesto: p.nivel, nivel: p.nivel, instructor: p.instructor, cursos: p.cursos, disponible: p.disponible, experiencia: p.experiencia, institucion: "Cruz Roja Mexicana" } };
+    });
+    await Catalogo.deleteMany({ tipo: "personal", clave: { $in: docs.map((d) => d.clave) } });
+    await Catalogo.insertMany(docs, { ordered: false });
+    const resumen = {};
+    for (const p of personas) resumen[p.delegacion] = (resumen[p.delegacion] || 0) + 1;
+    res.json({ total: personas.length, duplicados, avisos: avisos.slice(0, 50), porDelegacion: resumen });
+  } catch (err) { next(err); }
+});
+router.get("/personal/padron", async (req, res, next) => {
+  try {
+    const filtro = { tipo: "personal", "datos.origen": "padron" };
+    if (req.usuario.rol !== "admin") filtro.delegacion = req.usuario.delegacion;
+    const lista = await Catalogo.find(filtro).sort({ delegacion: 1, texto: 1 }).limit(5000).lean();
+    res.json(lista.map((c) => ({ nombre: c.texto, delegacion: c.delegacion, ...c.datos })));
   } catch (err) { next(err); }
 });
 

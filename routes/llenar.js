@@ -146,6 +146,20 @@ router.put("/:token", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Personal de Cruz Roja para elegir (ej. SCI-214 "Lista de personal asignado").
+// Solo nombre, delegación, nivel y cursos; primero los de la delegación del reporte.
+router.get("/:token/personal", async (req, res, next) => {
+  try {
+    const r = await buscarPorToken(req.params.token);
+    if (!r) return res.status(404).json({ error: "Enlace no válido." });
+    const lista = await Catalogo.find({ tipo: "personal" }).limit(5000).lean();
+    const del = r.inc.delegacion;
+    res.json(lista
+      .map((c) => ({ nombre: c.texto, delegacion: c.delegacion || "", nivel: c.datos?.nivel || c.datos?.puesto || "", cursos: Array.isArray(c.datos?.cursos) ? c.datos.cursos : [], institucion: c.datos?.institucion || "Cruz Roja Mexicana" }))
+      .sort((a, b) => (a.delegacion === del ? 0 : 1) - (b.delegacion === del ? 0 : 1) || a.delegacion.localeCompare(b.delegacion) || a.nombre.localeCompare(b.nombre)));
+  } catch (err) { next(err); }
+});
+
 // Fotos / croquis
 router.post("/:token/imagen", async (req, res, next) => {
   const r = await buscarPorToken(req.params.token).catch(() => null);

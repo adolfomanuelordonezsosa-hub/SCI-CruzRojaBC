@@ -34,6 +34,7 @@
     </nav>
     <div class="menu-secundario">
       <button class="btn btn-borde btn-chico" data-vista="organigrama">Organigrama SCI</button>
+      <button class="btn btn-borde btn-chico" data-vista="personal">Personal</button>
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="usuarios">Usuarios</button>
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="configuracion">Configuración de formularios SCI</button>
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="integracion">Integraciones (API / SQL Server)</button>
@@ -115,6 +116,22 @@
     <section class="panel vista oculto" id="vista-organigrama">
       <h2>Organigrama del Sistema de Comando de Incidentes</h2>
       <div id="orgReferencia"></div>
+    </section>
+
+    <!-- ===================================================== PERSONAL -->
+    <section class="panel vista oculto" id="vista-personal">
+      <h2>Personal de Cruz Roja</h2>
+      <p class="ayuda">Padrón que se usa para elegir personal en los formularios (por ejemplo, la lista de personal asignado del SCI-214). Solo se guardan nombre, delegación, nivel de formación, cursos y disponibilidad; no se guardan fecha de nacimiento, sexo, visa ni ocupación.</p>
+      <div class="soloAdmin oculto personal-subir">
+        <label class="btn btn-oscuro">Subir padrón (CSV)<input type="file" id="perArchivo" accept=".csv,text/csv" hidden></label>
+        <span class="ayuda">En Excel: Archivo → Guardar como → CSV. Al subirlo se reemplaza el padrón de las delegaciones que trae el archivo.</span>
+        <div id="perResultado"></div>
+      </div>
+      <div class="filtros">
+        <input type="search" id="perBuscar" placeholder="Buscar por nombre, nivel o curso">
+        <select id="perDelegacion"><option value="">Todas las delegaciones</option></select>
+      </div>
+      <div class="tabla-scroll"><table class="tabla" id="perTabla"></table></div>
     </section>
 
     <!-- ===================================================== CONFIGURACIÓN SCI -->

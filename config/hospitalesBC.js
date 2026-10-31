@@ -19,7 +19,23 @@ const ISSSTE = "Solo derechohabientes ISSSTE (urgencias calificadas sí se atien
 const PRIVADO = "Privado: requiere pago o seguro de gastos médicos";
 const BIENESTAR = "Público (IMSS-Bienestar): atiende población sin seguridad social";
 
+const CRUZ_ROJA = "Cruz Roja Mexicana";
+const BASE_CR = "Base de ambulancias: atención prehospitalaria, estabilización y traslado (no es hospital)";
+const DIR_CR = "Datos del directorio nacional de Cruz Roja Mexicana (2020): confirmar teléfono";
+
 const HOSPITALES = [
+  // ---------------------------------------------------------------- Cruz Roja Mexicana (hospitales y bases)
+  H("Tijuana", "CR-TIJ-HOSP", "Hospital Cruz Roja Tijuana", CRUZ_ROJA, "Calle Alfonso Gamboa y Enrique Silvestre S/N, Zona Río 3a. Etapa, Tijuana, B.C.", "664 608 6733",
+    "Urgencias 24 h, hospitalización, banco de sangre, ambulancias", DIR_CR),
+  H("Mexicali", "CR-MXL-HOSP", "Hospital Cruz Roja Mexicali", CRUZ_ROJA, "Blvd. Lázaro Cárdenas 1498, C.P. 21360, Mexicali, B.C.", "686 563 6901",
+    "Urgencias 24 h, hospital, ambulancias", DIR_CR),
+  H("Mexicali", "CR-MXL-PN", "Cruz Roja Mexicali — Base Pueblo Nuevo", CRUZ_ROJA, "Calle Quinta y Durango S/N, Col. Pueblo Nuevo, C.P. 21120, Mexicali, B.C.", "686 563 6903", BASE_CR, DIR_CR),
+  H("Playas de Rosarito", "CR-ROS", "Cruz Roja Rosarito", CRUZ_ROJA, "René Ortiz Campoy 100, Zona Centro, C.P. 22710, Playas de Rosarito, B.C.", "661 612 0414", BASE_CR, DIR_CR),
+  H("Tecate", "CR-TEC", "Cruz Roja Tecate", CRUZ_ROJA, "Prolongación Juárez 411, Zona Centro, C.P. 21400, Tecate, B.C.", "665 521 2447", BASE_CR, DIR_CR),
+  H("Ensenada", "CR-ENS", "Cruz Roja Ensenada — Valle Dorado", CRUZ_ROJA, "Topacio y Río Blanco 268, Fracc. Valle Dorado, Ensenada, B.C.", "646 176 7584", BASE_CR, DIR_CR),
+  H("San Quintín", "CR-SQ", "Cruz Roja San Quintín", CRUZ_ROJA, "Carr. Transpeninsular km 185, Col. Estado, C.P. 22930, San Quintín, B.C.", "616 165 3637", BASE_CR, DIR_CR),
+  H("San Felipe", "CR-SF", "Cruz Roja San Felipe", CRUZ_ROJA, "Calle Puerto Peñasco y Mar Bermejo, Zona Centro, C.P. 21850, San Felipe, B.C.", "686 577 1544", BASE_CR, DIR_CR),
+
   // ---------------------------------------------------------------- Tijuana
   H("Tijuana", "TIJ-HGT", "Hospital General de Tijuana", "IMSS-Bienestar", "Av. Centenario 10851, Zona Urbana Río Tijuana, C.P. 22000, Tijuana, B.C.", "664 684 0078",
     "Urgencias adultos y pediátricas 24 h, trauma, cirugía, hospitalización, terapia intensiva", BIENESTAR + ". Desde el 24 nov. 2025 (por remodelación) la atención gineco-obstétrica se deriva al Hospital Materno Infantil; confirmar si ya se restableció"),

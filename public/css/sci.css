@@ -539,3 +539,14 @@ button.lista-grupo-t span:first-child { flex: 1; }
 }
 .etiqueta.e-periodo { background: #e5f1ff; color: #1e5fa8; font-size: .7rem; vertical-align: 1px; }
 .desde201 { white-space: pre-line; background: #f7f8fa; border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px; font-size: .92rem; line-height: 1.45; margin-bottom: 4px; }
+.personal-subir { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.personal-subir #perResultado { flex-basis: 100%; }
+.aviso-ok { background: #e2f8ec; color: #0f5f37; border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
+/* Selector de personal (SCI-214) */
+.per-picker { border: 1px solid var(--linea); border-radius: 12px; padding: 10px; margin-top: 8px; background: #fff; }
+.per-picker input[type=search] { width: 100%; margin-bottom: 8px; }
+.per-lista { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.per-op { display: flex; gap: 10px; align-items: flex-start; padding: 9px 6px; border-bottom: 1px solid #eef1f4; cursor: pointer; }
+.per-op input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--rojo); flex: none; }
+.per-op small { display: block; color: var(--suave); }
+.per-grupo { position: sticky; top: 0; background: #f3f5f7; font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); padding: 6px 8px; border-radius: 6px; z-index: 1; }
