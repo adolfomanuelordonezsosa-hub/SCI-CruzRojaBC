@@ -22,11 +22,26 @@ const { procesarPadron, clave: claveNombre } = require("../utils/personalCsv");
 const router = express.Router();
 router.use(requiereSesion);
 
+// Dirección pública para los QR. Siempre con "https://" (o "http://" en una
+// red local): el iPhone NO abre como página un QR sin el inicio "https://"
+// (lo toma como texto), aunque Android sí lo abra.
 function urlBase(req) {
-  return (process.env.APP_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
+  let base = String(process.env.APP_URL || "").trim();
+  if (!base) {
+    const host = req.get("x-forwarded-host") || req.get("host") || "";
+    const proto = String(req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+    base = `${proto}://${host}`;
+  }
+  if (!/^https?:\/\//i.test(base)) {
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(base);
+    base = (local ? "http://" : "https://") + base;
+  }
+  return base.replace(/\/+$/, "");
 }
+// El token nunca va al final de la dirección: el iPhone (cámara, WhatsApp,
+// Mensajes) corta los "-" o "_" del final de un enlace y la página no abría.
 function enlaceLlenado(req, token) {
-  return `${urlBase(req)}/llenar.html?t=${token}`;
+  return `${urlBase(req)}/llenar.html?t=${encodeURIComponent(token)}&qr=1`;
 }
 function escaparRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -361,7 +376,7 @@ router.get("/incidentes/:id/asignaciones/:aid/qr", async (req, res, next) => {
     const inc = await Incidente.findOne({ _id: req.params.id, ...filtroDelegacion(req.usuario) }, { asignaciones: { $elemMatch: { _id: req.params.aid } } }).lean();
     const a = inc?.asignaciones?.[0];
     if (!a) return res.status(404).json({ error: "Sección no encontrada." });
-    const png = await QRCode.toBuffer(enlaceLlenado(req, a.token), { width: 600, margin: 2, errorCorrectionLevel: "M" });
+    const png = await QRCode.toBuffer(enlaceLlenado(req, a.token), { width: 600, margin: 4, errorCorrectionLevel: "M" });
     res.type("png").send(png);
   } catch (err) { next(err); }
 });

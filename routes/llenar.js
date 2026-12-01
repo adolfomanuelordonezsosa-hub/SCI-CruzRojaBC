@@ -18,6 +18,7 @@ function tokenValido(t) {
 }
 
 async function buscarPorToken(token, proyeccionExtra = {}) {
+  token = String(token || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
   if (!tokenValido(token)) return null;
   const inc = await Incidente.findOne(
     { "asignaciones.token": token },
