@@ -153,7 +153,7 @@ router.post("/incidentes", async (req, res, next) => {
     // reintenta con el siguiente número.
     const hoy = new Date();
     const ymd = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, "0")}${String(hoy.getDate()).padStart(2, "0")}`;
-    const prefijo = `${prefijoDelegacion(delegacion)}-${ymd}-`;
+    const prefijo = `${delegacion === "Estatal" ? "EST" : prefijoDelegacion(delegacion)}-${ymd}-`;
 
     // Organigrama que se armó en la pantalla de "Crear reporte".
     // Llega con ids temporales; aquí se convierten en ids reales.
@@ -473,7 +473,7 @@ router.post("/personal/importar", soloAdmin, async (req, res, next) => {
     res.json({ total: personas.length, duplicados, avisos: avisos.slice(0, 50), porDelegacion: resumen });
   } catch (err) { next(err); }
 });
-router.get("/personal/padron", async (req, res, next) => {
+router.get("/personal/padron", soloAdmin, async (req, res, next) => {
   try {
     const filtro = { tipo: "personal", "datos.origen": "padron" };
     if (req.usuario.rol !== "admin") filtro.delegacion = req.usuario.delegacion;

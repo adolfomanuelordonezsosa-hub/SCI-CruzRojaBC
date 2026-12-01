@@ -56,11 +56,12 @@
     $("detNuevoForm").innerHTML = CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
     $("urlApi").textContent = location.origin + "/api/v1";
 
-    try { await OrgSCI.cargar(); refrescarCrear(); } catch (e) { $("crearOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+    try { await OrgSCI.cargar(); await cargarEstatal(); usarEstatalEnCrear(); } catch (e) { $("crearOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
     $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
     mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion", "organigrama", "personal"].includes(inicial) ? inicial : "activos");
+    window.addEventListener("beforeunload", (e) => { if (ESTATAL.cambios) { e.preventDefault(); e.returnValue = ""; } });
   }
 
   async function actualizarContadores() {
@@ -109,7 +110,10 @@
   // ------------------------------------------------------------------ navegación
   let VISTA_ACTUAL = null;
   const VISTAS_MENU = ["crear", "activos", "historico"]; // tarjetas grandes; las demás son botones del menú secundario
+  // Organigrama, Personal, Usuarios, Integraciones y Configuración: solo Administración
+  const VISTAS_ADMIN = ["organigrama", "personal", "usuarios", "integracion", "configuracion"];
   function mostrarVista(v) {
+    if (VISTAS_ADMIN.includes(v) && YO.rol !== "admin") v = "activos";
     document.querySelectorAll(".vista").forEach((el) => el.classList.toggle("oculto", el.id !== "vista-" + v));
     // Animación corta al cambiar de sección (no en la primera carga)
     const sec = $("vista-" + v);
@@ -131,7 +135,7 @@
     if (v === "configuracion") cargarConfiguracion();
     if (v === "personal") cargarPersonal();
     document.body.classList.toggle("vista-ancha", v === "organigrama" || v === "crear");
-    if (v === "organigrama") OrgSCI.pintarReferencia($("orgReferencia"));
+    if (v === "organigrama") pintarEstatal();
     else OrgSCI.cerrarPanel();
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
@@ -177,6 +181,7 @@
 
   const accionesCrear = {
     async guardar(info, personas) {
+      CREAR_TOCADO = true;
       const p = posDe(info.codigo);
       let nodo = info.nodoId ? CREAR_NODOS.find((n) => n._id === info.nodoId) : null;
       if (!nodo && !p.permiteMultiples) nodo = CREAR_NODOS.find((n) => n.codigo === info.codigo) || null;
@@ -208,6 +213,91 @@
       refrescarCrear();
     },
   };
+  // ------------------------------------------------------------------ organigrama estatal (Administración)
+  // Se edita igual que en "Crear reporte", pero se guarda como el
+  // organigrama principal que reciben todos los reportes nuevos.
+  const ESTATAL = { nodos: [], seq: 0, staff: false, cargado: false, cambios: false };
+  const accionesEstatal = {
+    async guardar(info, personas) {
+      const p = posDe(info.codigo);
+      let nodo = info.nodoId ? ESTATAL.nodos.find((n) => n._id === info.nodoId) : null;
+      if (!nodo && !p.permiteMultiples) nodo = ESTATAL.nodos.find((n) => n.codigo === info.codigo) || null;
+      if (!nodo) {
+        nodo = { _id: "e" + (++ESTATAL.seq), codigo: info.codigo, padreNodo: info.padreNodo || "", etiqueta: "", personas: [] };
+        ESTATAL.nodos.push(nodo);
+      }
+      if (p.permiteMultiples && info.etiqueta) nodo.etiqueta = info.etiqueta;
+      nodo.personas = personas.map((x) => ({ nombre: x.nombre, telefono: x.telefono || "", rol: x.rol || "Titular" }));
+      if (!nodo.personas.length && !p.permiteMultiples) ESTATAL.nodos = ESTATAL.nodos.filter((n) => n !== nodo);
+      ESTATAL.cambios = true;
+      pintarEstatal();
+      return { nodoId: ESTATAL.nodos.includes(nodo) ? nodo._id : null };
+    },
+    async quitar(id) {
+      const quitar = new Set([id]);
+      let cambio = true;
+      while (cambio) { cambio = false; for (const n of ESTATAL.nodos) if (!quitar.has(n._id) && quitar.has(n.padreNodo)) { quitar.add(n._id); cambio = true; } }
+      ESTATAL.nodos = ESTATAL.nodos.filter((n) => !quitar.has(n._id));
+      ESTATAL.cambios = true;
+      pintarEstatal();
+    },
+    async staff(encender) {
+      if (!encender) {
+        if (ESTATAL.nodos.some((n) => OrgSCI.esStaff(n.codigo)) && !confirm("Al desactivar el Staff de Comando se quitan las personas asignadas ahí. ¿Continuar?")) return;
+        ESTATAL.nodos = ESTATAL.nodos.filter((n) => !OrgSCI.esStaff(n.codigo));
+      }
+      ESTATAL.staff = encender;
+      ESTATAL.cambios = true;
+      pintarEstatal();
+    },
+  };
+  async function cargarEstatal() {
+    try {
+      const r = await SCI.api("/api/admin/organigrama-estatal");
+      ESTATAL.nodos = r.nodos || [];
+      ESTATAL.staff = !!r.staffActivo;
+      ESTATAL.seq = ESTATAL.nodos.reduce((m, n) => Math.max(m, Number(String(n._id).replace(/\D/g, "")) || 0), 0);
+      ESTATAL.cargado = true;
+      ESTATAL.actualizado = r.actualizado;
+      ESTATAL.por = r.por;
+    } catch { ESTATAL.cargado = true; }
+  }
+  function pintarEstatal() {
+    if (!$("orgEstatal")) return;
+    OrgSCI.montar($("orgEstatal"), { modo: "crear", nodos: ESTATAL.nodos, editable: YO.rol === "admin", acciones: accionesEstatal, staffActivo: ESTATAL.staff });
+    $("orgEstatalInfo").textContent = (ESTATAL.cambios ? "Hay cambios sin guardar. " : "")
+      + (ESTATAL.actualizado ? `Última vez guardado: ${SCI.fecha(ESTATAL.actualizado)}${ESTATAL.por ? " por " + ESTATAL.por : ""}.` : "Todavía no se ha guardado un organigrama estatal.");
+  }
+  $("btnGuardarEstatal").addEventListener("click", async () => {
+    const b = $("btnGuardarEstatal");
+    b.disabled = true;
+    try {
+      const r = await SCI.api("/api/admin/organigrama-estatal", { method: "PUT", body: { nodos: ESTATAL.nodos, staffActivo: ESTATAL.staff } });
+      ESTATAL.cambios = false;
+      ESTATAL.actualizado = r.actualizado;
+      ESTATAL.por = YO.nombre;
+      pintarEstatal();
+      // El siguiente reporte nuevo ya sale con este organigrama
+      if (!CREAR_TOCADO) usarEstatalEnCrear();
+      SCI.aviso("Organigrama estatal guardado. Los reportes nuevos empezarán con él.");
+    } catch (ex) { SCI.aviso(ex.message); }
+    b.disabled = false;
+  });
+  // "Crear reporte" empieza con una copia del organigrama estatal (con ids temporales nuevos)
+  let CREAR_TOCADO = false;
+  function usarEstatalEnCrear() {
+    const nuevos = {};
+    for (const n of ESTATAL.nodos) nuevos[n._id] = "t" + (++CREAR_SEQ);
+    CREAR_NODOS = ESTATAL.nodos.map((n) => ({
+      _id: nuevos[n._id], codigo: n.codigo, etiqueta: n.etiqueta || "",
+      padreNodo: n.padreNodo && nuevos[n.padreNodo] ? nuevos[n.padreNodo] : (n.padreNodo && String(n.padreNodo).startsWith("pos:") ? n.padreNodo : ""),
+      personas: (n.personas || []).map((p) => ({ ...p })),
+    }));
+    CREAR_STAFF = ESTATAL.staff;
+    CREAR_TOCADO = false;
+    refrescarCrear();
+  }
+
   function refrescarCrear() {
     OrgSCI.montar($("crearOrganigrama"), { modo: "crear", nodos: CREAR_NODOS, editable: true, acciones: accionesCrear, staffActivo: CREAR_STAFF });
     pintarSeccionesCrear();
@@ -262,6 +352,7 @@
       // Imagen del organigrama tal cual se formó (para el SCI-201, punto 18)
       try { await subirImagenOrg(r.id, nodosParaImagen(CREAR_NODOS), CREAR_STAFF); } catch { /* se vuelve a intentar al abrir el reporte */ }
       CREAR_NODOS = []; CREAR_STAFF = false;
+      usarEstatalEnCrear(); // el siguiente reporte vuelve a empezar con el organigrama estatal
       OrgSCI.cerrarPanel($("crearOrganigrama"));
       refrescarCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);

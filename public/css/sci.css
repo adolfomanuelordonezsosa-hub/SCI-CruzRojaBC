@@ -828,3 +828,9 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(200, 16, 46,
 .intro-cruz i, .salida-cruz i { background: var(--rojo); box-shadow: 0 8px 20px rgba(200, 16, 46, .18); }
 .intro-anillo { border-color: rgba(200, 16, 46, .25); }
 .intro-sub { color: var(--suave); }
+
+/* Organigrama estatal (Administración) */
+.org-estatal-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.org-estatal-cab > div { flex: 1 1 420px; }
+.org-estatal-cab h2 { margin-bottom: 4px; }
+#orgEstatalInfo { margin-top: 4px; color: var(--carbon); font-weight: 600; }

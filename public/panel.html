@@ -42,7 +42,8 @@
         <span class="contador contador-azul" id="cuentaCerrados">–</span>
       </button>
     </nav>
-    <div class="menu-secundario">
+    <!-- Solo Administración (estado) ve estos botones -->
+    <div class="menu-secundario soloAdmin oculto">
       <button class="btn btn-borde btn-chico" data-vista="organigrama">Organigrama SCI</button>
       <button class="btn btn-borde btn-chico" data-vista="personal">Personal</button>
       <button class="btn btn-borde btn-chico soloAdmin oculto" data-vista="usuarios">Usuarios</button>
@@ -124,8 +125,15 @@
 
     <!-- ===================================================== ORGANIGRAMA (referencia) -->
     <section class="panel vista oculto" id="vista-organigrama">
-      <h2>Organigrama del Sistema de Comando de Incidentes</h2>
-      <div id="orgReferencia"></div>
+      <div class="org-estatal-cab">
+        <div>
+          <h2>Organigrama estatal</h2>
+          <p class="ayuda">Este es el organigrama principal. Cada reporte nuevo de cualquier delegación empieza con este organigrama ya puesto, con sus responsables. Un toque en un puesto para elegir a su responsable; doble toque para ver su descripción y funciones.</p>
+          <p class="ayuda" id="orgEstatalInfo"></p>
+        </div>
+        <button class="btn btn-rojo" id="btnGuardarEstatal">Guardar organigrama estatal</button>
+      </div>
+      <div id="orgEstatal"></div>
     </section>
 
     <!-- ===================================================== PERSONAL -->

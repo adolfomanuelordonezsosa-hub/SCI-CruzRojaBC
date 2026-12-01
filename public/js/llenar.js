@@ -791,6 +791,15 @@
     const orden = [mun, ...((c.vecinos || {})[mun] || [])];
     const enCatalogo = lista.some((h) => h.nombre === valor);
     const grupo = (titulo, hs) => hs.length ? `<optgroup label="${esc(titulo)}">${hs.map((h) => `<option value="${esc(h.id)}" ${h.nombre === valor ? "selected" : ""}>${esc(h.nombre)}</option>`).join("")}</optgroup>` : "";
+    // Reporte "Estatal": se muestran todos los hospitales, agrupados por municipio
+    if (!lista.some((h) => h.municipio === mun)) {
+      const muns = [...new Set(lista.map((h) => h.municipio))];
+      const dis = SOLO_LECTURA ? "disabled" : "";
+      return `<select data-hospital="${esc(ruta)}" ${dis}><option value="">— Elegir hospital —</option>
+          ${muns.map((m) => grupo(m, lista.filter((h) => h.municipio === m))).join("")}
+          <option value="__otro" ${valor && !enCatalogo ? "selected" : ""}>Otro (escribir nombre)</option></select>
+        <input type="text" class="${valor && !enCatalogo ? "" : "oculto"}" style="margin-top:6px" placeholder="Nombre del hospital" data-ruta="${esc(ruta)}" value="${esc(enCatalogo ? "" : valor)}" ${dis} autocomplete="off">`;
+    }
     const otros = lista.filter((h) => !orden.includes(h.municipio));
     const dis = SOLO_LECTURA ? "disabled" : "";
     return `<select data-hospital="${esc(ruta)}" ${dis}>

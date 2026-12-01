@@ -335,7 +335,8 @@ const FORMULARIOS = [
   },
 ];
 
-const DELEGACIONES = ["Tijuana", "Mexicali", "Ensenada", "Tecate", "Playas de Rosarito", "San Quintín", "San Felipe"];
+// "Estatal" es para incidentes que coordina directamente el estado (Administración)
+const DELEGACIONES = ["Tijuana", "Mexicali", "Ensenada", "Tecate", "Playas de Rosarito", "San Quintín", "San Felipe", "Estatal"];
 
 const TIPOS_INCIDENTE = [
   "Accidente vial múltiple", "Incendio", "Inundación / lluvias", "Sismo", "Materiales peligrosos",

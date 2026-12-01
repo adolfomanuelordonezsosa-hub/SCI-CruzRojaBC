@@ -3,7 +3,7 @@
 const express = require("express");
 const Incidente = require("../models/Incidente");
 const Catalogo = require("../models/Catalogo");
-const { requiereSesion, filtroDelegacion } = require("../middleware/auth");
+const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/auth");
 const { obtenerFormulario, esPeriodico } = require("../config/formularios");
 const { obtenerOrganigrama, mapaPosiciones, personaActual, planFormularios } = require("../utils/organigrama");
 const { tokenAleatorio } = require("../utils/seguridad");
@@ -17,6 +17,37 @@ const escaparRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // ---------------------------------------------------------------- estructura
 router.get("/organigrama", async (req, res, next) => {
   try { res.json(await obtenerOrganigrama()); } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- organigrama estatal
+// Administración (el estado) arma un organigrama principal. Cada reporte
+// nuevo, de cualquier delegación, empieza con ese organigrama ya puesto.
+const CLAVE_ESTATAL = { tipo: "organigramaEstatal", clave: "principal" };
+router.get("/organigrama-estatal", async (req, res, next) => {
+  try {
+    const c = await Catalogo.findOne(CLAVE_ESTATAL).lean();
+    const d = (c && c.datos) || {};
+    res.json({ nodos: Array.isArray(d.nodos) ? d.nodos : [], staffActivo: !!d.staffActivo, actualizado: c ? c.updatedAt || d.actualizado || null : null, por: d.por || "" });
+  } catch (err) { next(err); }
+});
+router.put("/organigrama-estatal", soloAdmin, async (req, res, next) => {
+  try {
+    const org = await obtenerOrganigrama();
+    const mapa = mapaPosiciones(org);
+    const lista = (Array.isArray(req.body?.nodos) ? req.body.nodos : []).slice(0, 300);
+    const ids = new Set(lista.map((n) => txt(n._id, 40)));
+    const nodos = lista
+      .filter((n) => mapa[n.codigo] && txt(n._id, 40))
+      .map((n) => {
+        const padre = txt(n.padreNodo, 60);
+        // El jefe puede ser otro puesto de esta lista o un puesto de la estructura ("pos:CODIGO")
+        const padreOk = !padre || ids.has(padre) || (padre.startsWith("pos:") && mapa[padre.slice(4)]) ? padre : "";
+        return { _id: txt(n._id, 40), codigo: n.codigo, etiqueta: txt(n.etiqueta, 80), padreNodo: padreOk, personas: limpiarPersonas(n.personas).map((p) => ({ nombre: p.nombre, telefono: p.telefono, rol: p.rol })) };
+      });
+    const datos = { nodos, staffActivo: !!req.body?.staffActivo, por: req.usuario.nombre || "", actualizado: new Date() };
+    await Catalogo.findOneAndUpdate(CLAVE_ESTATAL, { $set: { ...CLAVE_ESTATAL, texto: "Organigrama estatal", delegacion: "", datos } }, { upsert: true, new: true });
+    res.json({ ok: true, nodos: nodos.length, actualizado: datos.actualizado });
+  } catch (err) { next(err); }
 });
 
 // Lista de personas para elegir responsables. Sin SQL Server, se arma con
