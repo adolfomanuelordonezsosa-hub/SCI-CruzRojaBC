@@ -99,8 +99,11 @@ const incidenteSchema = new mongoose.Schema(
     asignaciones: [asignacionSchema],
     victimas: [victimaSchema],
     organigrama: [nodoOrganigramaSchema],
-    staffActivo: { type: Boolean },
-    periodoActual: { type: Number, default: 1 },  // periodo operacional en curso              // Staff de Comando encendido / apagado
+    staffActivo: { type: Boolean },                 // Staff de Comando encendido / apagado
+    seccionesOcultas: [{ type: String }],           // áreas quitadas por Administración
+    plantillaId: { type: mongoose.Schema.Types.ObjectId, ref: "OrganigramaPlantilla" },
+    plantillaNombre: { type: String, default: "" }, // organigrama de Administración que se usó
+    periodoActual: { type: Number, default: 1 },    // periodo operacional en curso
     organigramaImagen: { type: String, default: "" }, // imagen del organigrama tal cual se armó (SCI-201, punto 18)
     organigramaFirma: { type: String, default: "" },  // huella para saber si la imagen está al día
     bitacora: [bitacoraSchema],

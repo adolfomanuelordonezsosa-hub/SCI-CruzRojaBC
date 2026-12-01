@@ -4,6 +4,7 @@ const express = require("express");
 const Incidente = require("../models/Incidente");
 const Catalogo = require("../models/Catalogo");
 const { requiereSesion, soloAdmin, filtroDelegacion } = require("../middleware/auth");
+const mongoose = require("mongoose");
 const { obtenerFormulario, esPeriodico } = require("../config/formularios");
 const { obtenerOrganigrama, mapaPosiciones, personaActual, planFormularios } = require("../utils/organigrama");
 const { tokenAleatorio } = require("../utils/seguridad");
@@ -19,42 +20,11 @@ router.get("/organigrama", async (req, res, next) => {
   try { res.json(await obtenerOrganigrama()); } catch (err) { next(err); }
 });
 
-// ---------------------------------------------------------------- organigrama estatal
-// Administración (el estado) arma un organigrama principal. Cada reporte
-// nuevo, de cualquier delegación, empieza con ese organigrama ya puesto.
-const CLAVE_ESTATAL = { tipo: "organigramaEstatal", clave: "principal" };
-router.get("/organigrama-estatal", async (req, res, next) => {
-  try {
-    const c = await Catalogo.findOne(CLAVE_ESTATAL).lean();
-    const d = (c && c.datos) || {};
-    res.json({ nodos: Array.isArray(d.nodos) ? d.nodos : [], staffActivo: !!d.staffActivo, actualizado: c ? c.updatedAt || d.actualizado || null : null, por: d.por || "" });
-  } catch (err) { next(err); }
-});
-router.put("/organigrama-estatal", soloAdmin, async (req, res, next) => {
-  try {
-    const org = await obtenerOrganigrama();
-    const mapa = mapaPosiciones(org);
-    const lista = (Array.isArray(req.body?.nodos) ? req.body.nodos : []).slice(0, 300);
-    const ids = new Set(lista.map((n) => txt(n._id, 40)));
-    const nodos = lista
-      .filter((n) => mapa[n.codigo] && txt(n._id, 40))
-      .map((n) => {
-        const padre = txt(n.padreNodo, 60);
-        // El jefe puede ser otro puesto de esta lista o un puesto de la estructura ("pos:CODIGO")
-        const padreOk = !padre || ids.has(padre) || (padre.startsWith("pos:") && mapa[padre.slice(4)]) ? padre : "";
-        return { _id: txt(n._id, 40), codigo: n.codigo, etiqueta: txt(n.etiqueta, 80), padreNodo: padreOk, personas: limpiarPersonas(n.personas).map((p) => ({ nombre: p.nombre, telefono: p.telefono, rol: p.rol })) };
-      });
-    const datos = { nodos, staffActivo: !!req.body?.staffActivo, por: req.usuario.nombre || "", actualizado: new Date() };
-    await Catalogo.findOneAndUpdate(CLAVE_ESTATAL, { $set: { ...CLAVE_ESTATAL, texto: "Organigrama estatal", delegacion: "", datos } }, { upsert: true, new: true });
-    res.json({ ok: true, nodos: nodos.length, actualizado: datos.actualizado });
-  } catch (err) { next(err); }
-});
-
 // Lista de personas para elegir responsables. Sin SQL Server, se arma con
 // las personas que ya se han usado en reportes anteriores (nombre y
 // teléfono); si algún día se carga el catálogo "personal", también entra.
 // Primero salen quienes ya ocuparon ese mismo puesto.
-router.get("/personal", async (req, res, next) => {
+router.get("/personal", soloAdmin, async (req, res, next) => {
   try {
     const q = String(req.query.q || "").trim().slice(0, 60);
     const re = q ? new RegExp(escaparRegex(q), "i") : null;
@@ -132,6 +102,46 @@ function limpiarPersonas(lista) {
   }).filter((p) => p.nombre);
 }
 
+
+// ---------------------------------------------------------------- copiar / limpiar nodos
+// Convierte una lista de puestos (con ids temporales o de otro organigrama)
+// en nodos nuevos con ids reales, respetando la jerarquía de la norma.
+// Se quitan los puestos del Staff si está apagado y los de las áreas quitadas.
+function construirNodos(mapa, entrada, { staffActivo = true, seccionesOcultas = [] } = {}) {
+  const ocultas = new Set(seccionesOcultas || []);
+  const idPorOrigen = {};
+  const nodos = [];
+  const unicosUsados = new Set();
+  for (const n of (Array.isArray(entrada) ? entrada : []).slice(0, 300)) {
+    const pos = mapa[n.codigo];
+    if (!pos) continue;
+    if (!staffActivo && /staff/i.test(pos.tipo || "")) continue;
+    if (ocultas.has(pos.seccion) && pos.seccion !== "Mando") continue;
+    if (!pos.permiteMultiples) { if (unicosUsados.has(pos.codigo)) continue; unicosUsados.add(pos.codigo); }
+    const _id = new mongoose.Types.ObjectId();
+    idPorOrigen[String(n.id || n._id)] = String(_id);
+    nodos.push({ _id, codigo: pos.codigo, etiqueta: pos.permiteMultiples ? txt(n.etiqueta, 80) : "", padreTemp: String(n.padreNodo || ""), personas: limpiarPersonas(n.personas), notas: txt(n.notas, 1000) });
+  }
+  for (const n of nodos) {
+    const pos = mapa[n.codigo];
+    let padreNodo = "";
+    if (pos.permiteMultiples) {
+      const permitidos = padresPermitidos(mapa, n.codigo);
+      if (n.padreTemp.startsWith("pos:") && permitidos.includes(n.padreTemp.slice(4))) padreNodo = n.padreTemp;
+      else if (idPorOrigen[n.padreTemp]) {
+        const padre = nodos.find((x) => String(x._id) === idPorOrigen[n.padreTemp]);
+        if (padre && permitidos.includes(padre.codigo)) padreNodo = String(padre._id);
+      }
+      if (!padreNodo && mapa[pos.padre] && !mapa[pos.padre].permiteMultiples) padreNodo = "pos:" + pos.padre;
+    }
+    n.padreNodo = padreNodo;
+    delete n.padreTemp;
+  }
+  // Un puesto de varios cuyo jefe ya no está (porque se quitó) se descarta
+  const ids = new Set(nodos.map((n) => String(n._id)));
+  return nodos.filter((n) => !mapa[n.codigo].permiteMultiples || n.padreNodo.startsWith("pos:") || ids.has(n.padreNodo) || n.padreNodo === "");
+}
+
 // ---------------------------------------------------------------- formularios automáticos
 // Cada área lleva sus formularios UNA vez (config/areasSci.js). Al cambiar
 // el organigrama, el responsable de cada formulario se actualiza solo,
@@ -184,7 +194,7 @@ async function cargar(req, res) {
 }
 
 // ---------------------------------------------------------------- organigrama del incidente
-router.post("/incidentes/:id/organigrama", async (req, res, next) => {
+router.post("/incidentes/:id/organigrama", soloAdmin, async (req, res, next) => {
   try {
     const inc = await cargar(req, res);
     if (!inc) return;
@@ -209,7 +219,7 @@ router.post("/incidentes/:id/organigrama", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.put("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
+router.put("/incidentes/:id/organigrama/:nid", soloAdmin, async (req, res, next) => {
   try {
     const inc = await cargar(req, res);
     if (!inc) return;
@@ -228,7 +238,7 @@ router.put("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.delete("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
+router.delete("/incidentes/:id/organigrama/:nid", soloAdmin, async (req, res, next) => {
   try {
     const inc = await cargar(req, res);
     if (!inc) return;
@@ -253,4 +263,4 @@ router.delete("/incidentes/:id/organigrama/:nid", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-module.exports = { router, padresPermitidos, aplicarPlan, validarPadre, limpiarPersonas };
+module.exports = { router, padresPermitidos, aplicarPlan, validarPadre, limpiarPersonas, construirNodos };

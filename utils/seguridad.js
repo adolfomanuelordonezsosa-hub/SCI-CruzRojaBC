@@ -6,6 +6,7 @@ function tokenAleatorio(bytes = 24) {
 
 // Folio legible: TIJ-20261029-003
 const PREFIJOS = {
+  Estatal: "EST",
   Tijuana: "TIJ", Mexicali: "MXL", Ensenada: "ENS", Tecate: "TKT",
   "Playas de Rosarito": "ROS", "San Quintín": "SQN", "San Felipe": "SFE",
 };

@@ -32,6 +32,7 @@ app.use("/uploads", express.static(CARPETA_UPLOADS, { maxAge: "7d" }));
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/admin", require("./routes/admin"));
 app.use("/api/admin", require("./routes/organigrama").router);
+app.use("/api/admin", require("./routes/plantillas"));
 app.use("/api/llenar", require("./routes/llenar"));
 app.use("/api/v1", require("./routes/apiExterna"));
 

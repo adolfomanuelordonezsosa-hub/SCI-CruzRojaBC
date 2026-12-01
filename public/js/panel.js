@@ -56,12 +56,13 @@
     $("detNuevoForm").innerHTML = CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
     $("urlApi").textContent = location.origin + "/api/v1";
 
-    try { await OrgSCI.cargar(); await cargarEstatal(); usarEstatalEnCrear(); } catch (e) { $("crearOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
+    $("cDelegacion").addEventListener("change", () => cargarOrgCrear());
+    try { await OrgSCI.cargar(); await cargarOrgCrear(); } catch (e) { $("crearOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }
     actualizarContadores();
     const inicial = (location.hash || "#activos").slice(1);
     $("cfgForm").innerHTML = `<option value="">Todos los formularios</option>` + CONFIG.formularios.map((f) => `<option value="${f.codigo}">${f.codigo} — ${esc(f.titulo)}</option>`).join("");
     mostrarVista(["crear", "activos", "historico", "usuarios", "integracion", "configuracion", "organigrama", "personal"].includes(inicial) ? inicial : "activos");
-    window.addEventListener("beforeunload", (e) => { if (ESTATAL.cambios) { e.preventDefault(); e.returnValue = ""; } });
+    if (YO.rol === "admin") $("uDelegacion").innerHTML = `<option value="">(Todo el estado — Administración)</option>` + opcDel;
   }
 
   async function actualizarContadores() {
@@ -110,7 +111,7 @@
   // ------------------------------------------------------------------ navegación
   let VISTA_ACTUAL = null;
   const VISTAS_MENU = ["crear", "activos", "historico"]; // tarjetas grandes; las demás son botones del menú secundario
-  // Organigrama, Personal, Usuarios, Integraciones y Configuración: solo Administración
+  // Organigrama, Personal, Usuarios, Integraciones y Configuración: solo Administración (Estado)
   const VISTAS_ADMIN = ["organigrama", "personal", "usuarios", "integracion", "configuracion"];
   function mostrarVista(v) {
     if (VISTAS_ADMIN.includes(v) && YO.rol !== "admin") v = "activos";
@@ -135,8 +136,8 @@
     if (v === "configuracion") cargarConfiguracion();
     if (v === "personal") cargarPersonal();
     document.body.classList.toggle("vista-ancha", v === "organigrama" || v === "crear");
-    if (v === "organigrama") pintarEstatal();
-    else OrgSCI.cerrarPanel();
+    OrgSCI.cerrarPanel();
+    if (v === "organigrama") mostrarListaPlantillas();
   }
   document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => mostrarVista(b.dataset.vista)));
   // Cerrar sesión: el logo regresa al centro, se despide y se va al inicio de sesión
@@ -170,157 +171,54 @@
     if (!document.querySelector(".modal-fondo:not(.oculto)")) document.body.style.overflow = "";
   }
 
-  // ------------------------------------------------------------------ crear (organigrama)
-  // El organigrama se arma aquí mismo antes de crear el reporte; de él salen
-  // solos los formularios SCI y sus responsables (nombre y teléfono).
-  let CREAR_NODOS = [];   // puestos elegidos (ids temporales "t1", "t2"...)
-  let CREAR_SEQ = 0;
-  let CREAR_STAFF = false; // Staff de Comando: se enciende solo si el incidente lo necesita
+  // ------------------------------------------------------------------ crear (organigrama de Administración)
+  // El organigrama ya no se arma aquí: Administración (Estado) lo asigna a
+  // cada dependencia y aparece solo. De él salen los formularios SCI y sus
+  // responsables (el servidor los vuelve a calcular al crear el reporte).
+  let CREAR_NODOS = [];
+  let CREAR_ORG = null;
   const posDe = (c) => OrgSCI.posicion(c) || { nombre: c, formularios: [], nivel: 9 };
   const puestoDe = (n) => posDe(n.codigo).nombre + (n.etiqueta ? " — " + n.etiqueta : "");
 
-  const accionesCrear = {
-    async guardar(info, personas) {
-      CREAR_TOCADO = true;
-      const p = posDe(info.codigo);
-      let nodo = info.nodoId ? CREAR_NODOS.find((n) => n._id === info.nodoId) : null;
-      if (!nodo && !p.permiteMultiples) nodo = CREAR_NODOS.find((n) => n.codigo === info.codigo) || null;
-      if (!nodo) {
-        nodo = { _id: "t" + (++CREAR_SEQ), codigo: info.codigo, padreNodo: info.padreNodo || "", etiqueta: "", personas: [] };
-        CREAR_NODOS.push(nodo);
-      }
-      if (p.permiteMultiples && info.etiqueta) nodo.etiqueta = info.etiqueta;
-      nodo.personas = personas.map((x) => ({ nombre: x.nombre, telefono: x.telefono || "", rol: x.rol || "Titular" }));
-      // Un puesto único sin persona se quita del organigrama
-      if (!nodo.personas.length && !p.permiteMultiples) CREAR_NODOS = CREAR_NODOS.filter((n) => n !== nodo);
-      refrescarCrear();
-      return { nodoId: CREAR_NODOS.includes(nodo) ? nodo._id : null };
-    },
-    async quitar(id) {
-      const quitar = new Set([id]);
-      let cambio = true;
-      while (cambio) { cambio = false; for (const n of CREAR_NODOS) if (!quitar.has(n._id) && quitar.has(n.padreNodo)) { quitar.add(n._id); cambio = true; } }
-      CREAR_NODOS = CREAR_NODOS.filter((n) => !quitar.has(n._id));
-      refrescarCrear();
-    },
-    async staff(encender) {
-      if (!encender) {
-        const conStaff = CREAR_NODOS.filter((n) => OrgSCI.esStaff(n.codigo));
-        if (conStaff.length && !confirm("Al desactivar el Staff de Comando se quitan las personas que asignaste ahí. ¿Continuar?")) return;
-        CREAR_NODOS = CREAR_NODOS.filter((n) => !OrgSCI.esStaff(n.codigo));
-      }
-      CREAR_STAFF = encender;
-      refrescarCrear();
-    },
-  };
-  // ------------------------------------------------------------------ organigrama estatal (Administración)
-  // Se edita igual que en "Crear reporte", pero se guarda como el
-  // organigrama principal que reciben todos los reportes nuevos.
-  const ESTATAL = { nodos: [], seq: 0, staff: false, cargado: false, cambios: false };
-  const accionesEstatal = {
-    async guardar(info, personas) {
-      const p = posDe(info.codigo);
-      let nodo = info.nodoId ? ESTATAL.nodos.find((n) => n._id === info.nodoId) : null;
-      if (!nodo && !p.permiteMultiples) nodo = ESTATAL.nodos.find((n) => n.codigo === info.codigo) || null;
-      if (!nodo) {
-        nodo = { _id: "e" + (++ESTATAL.seq), codigo: info.codigo, padreNodo: info.padreNodo || "", etiqueta: "", personas: [] };
-        ESTATAL.nodos.push(nodo);
-      }
-      if (p.permiteMultiples && info.etiqueta) nodo.etiqueta = info.etiqueta;
-      nodo.personas = personas.map((x) => ({ nombre: x.nombre, telefono: x.telefono || "", rol: x.rol || "Titular" }));
-      if (!nodo.personas.length && !p.permiteMultiples) ESTATAL.nodos = ESTATAL.nodos.filter((n) => n !== nodo);
-      ESTATAL.cambios = true;
-      pintarEstatal();
-      return { nodoId: ESTATAL.nodos.includes(nodo) ? nodo._id : null };
-    },
-    async quitar(id) {
-      const quitar = new Set([id]);
-      let cambio = true;
-      while (cambio) { cambio = false; for (const n of ESTATAL.nodos) if (!quitar.has(n._id) && quitar.has(n.padreNodo)) { quitar.add(n._id); cambio = true; } }
-      ESTATAL.nodos = ESTATAL.nodos.filter((n) => !quitar.has(n._id));
-      ESTATAL.cambios = true;
-      pintarEstatal();
-    },
-    async staff(encender) {
-      if (!encender) {
-        if (ESTATAL.nodos.some((n) => OrgSCI.esStaff(n.codigo)) && !confirm("Al desactivar el Staff de Comando se quitan las personas asignadas ahí. ¿Continuar?")) return;
-        ESTATAL.nodos = ESTATAL.nodos.filter((n) => !OrgSCI.esStaff(n.codigo));
-      }
-      ESTATAL.staff = encender;
-      ESTATAL.cambios = true;
-      pintarEstatal();
-    },
-  };
-  async function cargarEstatal() {
+  async function cargarOrgCrear() {
+    const del = $("cDelegacion").value;
     try {
-      const r = await SCI.api("/api/admin/organigrama-estatal");
-      ESTATAL.nodos = r.nodos || [];
-      ESTATAL.staff = !!r.staffActivo;
-      ESTATAL.seq = ESTATAL.nodos.reduce((m, n) => Math.max(m, Number(String(n._id).replace(/\D/g, "")) || 0), 0);
-      ESTATAL.cargado = true;
-      ESTATAL.actualizado = r.actualizado;
-      ESTATAL.por = r.por;
-    } catch { ESTATAL.cargado = true; }
-  }
-  function pintarEstatal() {
-    if (!$("orgEstatal")) return;
-    OrgSCI.montar($("orgEstatal"), { modo: "crear", nodos: ESTATAL.nodos, editable: YO.rol === "admin", acciones: accionesEstatal, staffActivo: ESTATAL.staff });
-    $("orgEstatalInfo").textContent = (ESTATAL.cambios ? "Hay cambios sin guardar. " : "")
-      + (ESTATAL.actualizado ? `Última vez guardado: ${SCI.fecha(ESTATAL.actualizado)}${ESTATAL.por ? " por " + ESTATAL.por : ""}.` : "Todavía no se ha guardado un organigrama estatal.");
-  }
-  $("btnGuardarEstatal").addEventListener("click", async () => {
-    const b = $("btnGuardarEstatal");
-    b.disabled = true;
-    try {
-      const r = await SCI.api("/api/admin/organigrama-estatal", { method: "PUT", body: { nodos: ESTATAL.nodos, staffActivo: ESTATAL.staff } });
-      ESTATAL.cambios = false;
-      ESTATAL.actualizado = r.actualizado;
-      ESTATAL.por = YO.nombre;
-      pintarEstatal();
-      // El siguiente reporte nuevo ya sale con este organigrama
-      if (!CREAR_TOCADO) usarEstatalEnCrear();
-      SCI.aviso("Organigrama estatal guardado. Los reportes nuevos empezarán con él.");
-    } catch (ex) { SCI.aviso(ex.message); }
-    b.disabled = false;
-  });
-  // "Crear reporte" empieza con una copia del organigrama estatal (con ids temporales nuevos)
-  let CREAR_TOCADO = false;
-  function usarEstatalEnCrear() {
-    const nuevos = {};
-    for (const n of ESTATAL.nodos) nuevos[n._id] = "t" + (++CREAR_SEQ);
-    CREAR_NODOS = ESTATAL.nodos.map((n) => ({
-      _id: nuevos[n._id], codigo: n.codigo, etiqueta: n.etiqueta || "",
-      padreNodo: n.padreNodo && nuevos[n.padreNodo] ? nuevos[n.padreNodo] : (n.padreNodo && String(n.padreNodo).startsWith("pos:") ? n.padreNodo : ""),
-      personas: (n.personas || []).map((p) => ({ ...p })),
-    }));
-    CREAR_STAFF = ESTATAL.staff;
-    CREAR_TOCADO = false;
+      CREAR_ORG = await SCI.api(`/api/admin/organigrama-delegacion?delegacion=${encodeURIComponent(del)}`);
+    } catch (e) { CREAR_ORG = null; }
+    CREAR_NODOS = CREAR_ORG ? (CREAR_ORG.nodos || []).map((n) => ({ ...n, _id: String(n._id) })) : [];
+    if (CREAR_ORG) {
+      $("crearOrgInfo").innerHTML = `Organigrama de Administración: <b>${esc(CREAR_ORG.nombre)}</b>${CREAR_ORG.origen === "principal" ? " (principal del Estado)" : ""} · ${CREAR_ORG.conResponsable} puesto(s) con responsable. Toca un puesto para ver su detalle.`
+        + (YO.rol === "admin" ? ` <a href="#organigrama" data-vista-link="organigrama">Cambiar organigramas</a>` : "");
+    } else {
+      $("crearOrgInfo").innerHTML = YO.rol === "admin"
+        ? `Esta delegación todavía no tiene organigrama y no hay organigrama principal. <a href="#organigrama" data-vista-link="organigrama">Crear organigrama</a>. Si creas el reporte así, solo llevará los formularios obligatorios.`
+        : "Administración todavía no asigna un organigrama a tu delegación. El reporte se creará solo con los formularios obligatorios.";
+    }
     refrescarCrear();
   }
-
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-vista-link]");
+    if (a) { e.preventDefault(); mostrarVista(a.dataset.vistaLink); }
+  });
   function refrescarCrear() {
-    OrgSCI.montar($("crearOrganigrama"), { modo: "crear", nodos: CREAR_NODOS, editable: true, acciones: accionesCrear, staffActivo: CREAR_STAFF });
+    OrgSCI.montar($("crearOrganigrama"), {
+      modo: "crear", nodos: CREAR_NODOS, editable: false, soloAsignados: true,
+      staffActivo: !!(CREAR_ORG && CREAR_ORG.staffActivo), seccionesOcultas: CREAR_ORG ? CREAR_ORG.seccionesOcultas || [] : [],
+    });
     pintarSeccionesCrear();
   }
 
   // Formularios por área (NOM-010): cada sección lleva sus formularios una
-  // sola vez; el responsable sale del organigrama.
-  const CLASE_AREA = { "Mando": "c-mando", "Operaciones": "c-ops", "Planificación": "c-plan", "Logística": "c-log", "Administración y Finanzas": "c-fin" };
-  // Los formularios y sus responsables salen directo del organigrama: cada
-  // área lleva sus formularios (los 3 obligatorios siempre van).
+  // sola vez; el responsable sale del organigrama (los 3 obligatorios siempre van).
   function asignacionesCrear() {
+    const ocultas = CREAR_ORG ? CREAR_ORG.seccionesOcultas || [] : [];
     const lista = [];
     for (const it of OrgSCI.planFormularios(CREAR_NODOS)) {
       const f = CONFIG.formularios.find((x) => x.codigo === it.formulario);
       if (!f || !(it.activa || it.obligatorio)) continue;
+      if (ocultas.includes(it.seccion) && !it.obligatorio) continue;
       const persona = it.nodo ? OrgSCI.personaActual(it.nodo) : null;
-      lista.push({
-        formulario: f.codigo,
-        etiqueta: f.multiple ? it.area : "",
-        area: it.area,
-        responsable: { nombre: persona?.nombre || "", telefono: persona?.telefono || "", posicion: it.nodo ? puestoDe(it.nodo) : "" },
-        nodoTemp: it.nodo ? it.nodo._id : "",
-      });
+      lista.push({ formulario: f.codigo, area: it.area, responsable: { nombre: persona?.nombre || "", posicion: it.nodo ? puestoDe(it.nodo) : "" } });
     }
     return lista;
   }
@@ -328,13 +226,12 @@
     const lista = asignacionesCrear();
     const sinNombre = lista.filter((a) => !a.responsable.nombre).map((a) => a.formulario);
     $("resumenCrear").innerHTML = `Se generarán ${lista.length} formularios con su QR: ${lista.map((a) => esc(a.formulario)).join(", ")}.`
-      + (sinNombre.length ? ` <b>Sin responsable todavía:</b> ${[...new Set(sinNombre)].map(esc).join(", ")} (asigna al Comandante del Incidente o al puesto del área).` : "");
+      + (sinNombre.length ? ` <b>Sin responsable todavía:</b> ${[...new Set(sinNombre)].map(esc).join(", ")}.` : "");
   }
 
   $("formCrear").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("errorCrear").textContent = "";
-    const asignaciones = asignacionesCrear();
     const btn = $("btnCrear");
     btn.disabled = true; btn.textContent = "Creando…";
     try {
@@ -342,19 +239,13 @@
         method: "POST",
         body: {
           nombre: $("cNombre").value, tipo: $("cTipo").value, delegacion: $("cDelegacion").value,
-          lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value, asignaciones,
-          staffActivo: CREAR_STAFF,
-          organigrama: CREAR_NODOS.map((n) => ({ id: n._id, codigo: n.codigo, etiqueta: n.etiqueta, padreNodo: n.padreNodo, personas: n.personas })),
+          lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value,
         },
       });
+      const del = $("cDelegacion").value;
       $("formCrear").reset();
-      if (YO.rol !== "admin") $("cDelegacion").value = YO.delegacion;
-      // Imagen del organigrama tal cual se formó (para el SCI-201, punto 18)
-      try { await subirImagenOrg(r.id, nodosParaImagen(CREAR_NODOS), CREAR_STAFF); } catch { /* se vuelve a intentar al abrir el reporte */ }
-      CREAR_NODOS = []; CREAR_STAFF = false;
-      usarEstatalEnCrear(); // el siguiente reporte vuelve a empezar con el organigrama estatal
+      $("cDelegacion").value = YO.rol !== "admin" ? YO.delegacion : del;
       OrgSCI.cerrarPanel($("crearOrganigrama"));
-      refrescarCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
       actualizarContadores();
       mostrarVista("activos");
@@ -364,6 +255,178 @@
     } finally {
       btn.disabled = false; btn.textContent = "Crear reporte y generar QR";
     }
+  });
+
+  // ------------------------------------------------------------------ organigramas de Administración
+  let PLANTILLAS = [];
+  let PLA = null; // organigrama abierto en el editor
+  let PLA_SEQ = 0;
+  function verBloquePla(cual) {
+    $("plaListaCaja").classList.toggle("oculto", cual !== "lista");
+    $("plaEditor").classList.toggle("oculto", cual !== "editor");
+    $("plaReferencia").classList.toggle("oculto", cual !== "referencia");
+    OrgSCI.cerrarPanel();
+  }
+  async function mostrarListaPlantillas() {
+    verBloquePla("lista");
+    $("plaLista").innerHTML = `<div class="vacio">Cargando…</div>`;
+    try { PLANTILLAS = await SCI.api("/api/admin/plantillas"); } catch (e) { $("plaLista").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
+    const principal = PLANTILLAS.find((p) => p.principal);
+    $("plaResumenDel").innerHTML = CONFIG.delegaciones.map((d) => {
+      const p = PLANTILLAS.find((x) => x.delegaciones.includes(d));
+      return `<div class="pla-del ${p ? "" : "sin"}"><b>${esc(d)}</b><small>${p ? esc(p.nombre) : principal ? esc(principal.nombre) + " (principal)" : "Sin organigrama"}</small></div>`;
+    }).join("");
+    $("plaLista").innerHTML = PLANTILLAS.length ? PLANTILLAS.map((p) => `
+      <article class="pla-tarjeta" data-pla="${esc(p.id)}">
+        <div>
+          <h3>${esc(p.nombre)} ${p.principal ? `<span class="etiqueta e-terminado">Principal</span>` : ""}</h3>
+          <div class="inc-meta"><span>${p.conResponsable} puesto(s) con responsable</span><span>Staff de Comando: ${p.staffActivo ? "sí" : "no"}</span>${p.seccionesOcultas.length ? `<span>Áreas quitadas: ${p.seccionesOcultas.map(esc).join(", ")}</span>` : ""}</div>
+          <div class="inc-meta"><span>Dependencias: ${p.delegaciones.length ? p.delegaciones.map(esc).join(", ") : "ninguna asignada"}</span><span>Actualizó: ${esc(p.actualizadoPorNombre || "—")} · ${SCI.fecha(p.actualizado)}</span></div>
+        </div>
+        <button type="button" class="btn btn-oscuro btn-chico">Abrir</button>
+      </article>`).join("")
+      : `<div class="vacio">Todavía no hay organigramas. Usa <b>+ Crear nuevo organigrama</b>.</div>`;
+  }
+  $("plaLista").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-pla]");
+    if (t) abrirPlantilla(t.dataset.pla);
+  });
+  $("btnNuevoOrg").addEventListener("click", async () => {
+    try {
+      const p = await SCI.api("/api/admin/plantillas", { method: "POST", body: { nombre: "Nuevo organigrama", nodos: [], staffActivo: false, seccionesOcultas: [] } });
+      editarPlantilla(p);
+      $("plaNombre").focus();
+      $("plaNombre").select();
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+  $("btnVerReferencia").addEventListener("click", () => { verBloquePla("referencia"); OrgSCI.pintarReferencia($("orgReferencia")); });
+  $("btnRefVolver").addEventListener("click", () => mostrarListaPlantillas());
+  $("btnPlaVolver").addEventListener("click", () => {
+    if (PLA && PLA.sucio && !confirm("Hay cambios sin guardar. ¿Salir sin guardar?")) return;
+    PLA = null; mostrarListaPlantillas();
+  });
+  async function abrirPlantilla(id) {
+    try { editarPlantilla(await SCI.api(`/api/admin/plantillas/${id}`)); } catch (ex) { SCI.aviso(ex.message); }
+  }
+  function editarPlantilla(p) {
+    PLA = { ...p, nodos: (p.nodos || []).map((n) => ({ ...n, _id: String(n._id) })), sucio: false };
+    verBloquePla("editor");
+    $("plaTitulo").textContent = p.nombre;
+    $("plaNombre").value = p.nombre;
+    $("plaDescripcion").value = p.descripcion || "";
+    $("plaPrincipal").checked = !!p.principal;
+    $("errorPla").textContent = "";
+    pintarDelegacionesPla();
+    refrescarPla();
+  }
+  function pintarDelegacionesPla() {
+    $("plaDelegaciones").innerHTML = CONFIG.delegaciones.map((d) => {
+      const otra = PLANTILLAS.find((x) => String(x.id) !== String(PLA.id) && x.delegaciones.includes(d));
+      const marcada = PLA.delegaciones.includes(d);
+      return `<label class="pla-chip ${marcada ? "marcada" : ""}"><input type="checkbox" value="${esc(d)}" ${marcada ? "checked" : ""}><span>${esc(d)}${d === "Estatal" ? " (Estado)" : ""}</span>${otra && !marcada ? `<small>usa: ${esc(otra.nombre)}</small>` : ""}</label>`;
+    }).join("");
+  }
+  $("plaDelegaciones").addEventListener("change", (e) => {
+    if (!PLA || e.target.type !== "checkbox") return;
+    const d = e.target.value;
+    PLA.delegaciones = e.target.checked ? [...new Set([...PLA.delegaciones, d])] : PLA.delegaciones.filter((x) => x !== d);
+    PLA.sucio = true;
+    pintarDelegacionesPla();
+  });
+  for (const id of ["plaNombre", "plaDescripcion", "plaPrincipal"]) $(id).addEventListener("input", () => { if (PLA) PLA.sucio = true; });
+
+  const quitarConDependientes = (lista, ids) => {
+    const quitar = new Set(ids);
+    let cambio = true;
+    while (cambio) { cambio = false; for (const n of lista) if (!quitar.has(n._id) && quitar.has(n.padreNodo)) { quitar.add(n._id); cambio = true; } }
+    return lista.filter((n) => !quitar.has(n._id));
+  };
+  const accionesPla = {
+    async guardar(info, personas) {
+      const p = posDe(info.codigo);
+      let nodo = info.nodoId ? PLA.nodos.find((n) => n._id === String(info.nodoId)) : null;
+      if (!nodo && !p.permiteMultiples) nodo = PLA.nodos.find((n) => n.codigo === info.codigo) || null;
+      if (!nodo) {
+        nodo = { _id: "t" + (++PLA_SEQ), codigo: info.codigo, padreNodo: info.padreNodo || "", etiqueta: "", personas: [] };
+        PLA.nodos.push(nodo);
+      }
+      if (p.permiteMultiples && info.etiqueta) nodo.etiqueta = info.etiqueta;
+      nodo.personas = personas.map((x) => ({ nombre: x.nombre, telefono: x.telefono || "", rol: x.rol || "Titular" }));
+      if (!nodo.personas.length && !p.permiteMultiples) PLA.nodos = PLA.nodos.filter((n) => n !== nodo);
+      PLA.sucio = true;
+      refrescarPla();
+      return { nodoId: PLA.nodos.includes(nodo) ? nodo._id : null };
+    },
+    async quitar(id) {
+      PLA.nodos = quitarConDependientes(PLA.nodos, [String(id)]);
+      PLA.sucio = true;
+      refrescarPla();
+    },
+    async staff(encender) {
+      if (!encender) {
+        const conStaff = PLA.nodos.filter((n) => OrgSCI.esStaff(n.codigo));
+        if (conStaff.length && !confirm("Al quitar el Staff de Comando se quitan las personas asignadas ahí. ¿Continuar?")) return;
+        PLA.nodos = PLA.nodos.filter((n) => !OrgSCI.esStaff(n.codigo));
+      }
+      PLA.staffActivo = encender;
+      PLA.sucio = true;
+      refrescarPla();
+    },
+    async seccion(nombre, mostrar) {
+      if (!mostrar) {
+        const delArea = PLA.nodos.filter((n) => OrgSCI.seccionDe(n.codigo) === nombre);
+        if (delArea.length && !confirm(`Al quitar ${nombre} se quitan las ${delArea.length} persona(s) asignadas en esa área. ¿Continuar?`)) return;
+        PLA.nodos = quitarConDependientes(PLA.nodos, delArea.map((n) => n._id));
+        PLA.seccionesOcultas = [...new Set([...(PLA.seccionesOcultas || []), nombre])];
+      } else PLA.seccionesOcultas = (PLA.seccionesOcultas || []).filter((x) => x !== nombre);
+      PLA.sucio = true;
+      refrescarPla();
+    },
+  };
+  function refrescarPla() {
+    OrgSCI.montar($("plaOrganigrama"), { modo: "crear", nodos: PLA.nodos, editable: true, acciones: accionesPla, staffActivo: !!PLA.staffActivo, seccionesOcultas: PLA.seccionesOcultas || [] });
+  }
+  async function guardarPla() {
+    $("errorPla").textContent = "";
+    const nombre = $("plaNombre").value.trim();
+    if (!nombre) { $("errorPla").textContent = "Escribe el nombre del organigrama."; return null; }
+    const btn = $("btnPlaGuardar");
+    btn.disabled = true;
+    try {
+      const p = await SCI.api(`/api/admin/plantillas/${PLA.id}`, {
+        method: "PUT",
+        body: {
+          nombre, descripcion: $("plaDescripcion").value, principal: $("plaPrincipal").checked,
+          staffActivo: !!PLA.staffActivo, seccionesOcultas: PLA.seccionesOcultas || [], delegaciones: PLA.delegaciones,
+          nodos: PLA.nodos.map((n) => ({ id: n._id, codigo: n.codigo, etiqueta: n.etiqueta, padreNodo: n.padreNodo, personas: n.personas, notas: n.notas || "" })),
+        },
+      });
+      PLANTILLAS = await SCI.api("/api/admin/plantillas");
+      editarPlantilla(p);
+      SCI.aviso("Organigrama guardado.");
+      cargarOrgCrear();
+      return p;
+    } catch (ex) { $("errorPla").textContent = ex.message; return null; }
+    finally { btn.disabled = false; }
+  }
+  $("btnPlaGuardar").addEventListener("click", () => guardarPla());
+  $("btnPlaDuplicar").addEventListener("click", async () => {
+    if (PLA.sucio && !(await guardarPla())) return;
+    try {
+      const p = await SCI.api("/api/admin/plantillas", { method: "POST", body: { desde: PLA.id } });
+      PLANTILLAS = await SCI.api("/api/admin/plantillas");
+      editarPlantilla(p);
+      SCI.aviso("Copia creada: ahora puedes cambiarla y asignarla a otras dependencias.");
+    } catch (ex) { SCI.aviso(ex.message); }
+  });
+  $("btnPlaBorrar").addEventListener("click", async () => {
+    if (!confirm(`¿Eliminar el organigrama "${PLA.nombre}"?${PLA.delegaciones.length ? `\nLas dependencias ${PLA.delegaciones.join(", ")} usarán el principal.` : ""}\nLos reportes ya creados no cambian.`)) return;
+    try {
+      await SCI.api(`/api/admin/plantillas/${PLA.id}`, { method: "DELETE" });
+      PLA = null;
+      mostrarListaPlantillas();
+      cargarOrgCrear();
+    } catch (ex) { SCI.aviso(ex.message); }
   });
 
   // ------------------------------------------------------------------ listas
@@ -483,11 +546,12 @@
     DETALLE = { ...d, id: String(d.id) };
     const activo = d.estado === "activo";
     // Organigrama: solo se vuelve a dibujar si cambió algo
-    const firmaOrg = JSON.stringify([d.organigrama, d.staffActivo, d.asignaciones.map((a) => [a.id, a.nodoOrganigrama, a.estado, a.avance]), activo]);
+    const firmaOrg = JSON.stringify([d.organigrama, d.staffActivo, d.seccionesOcultas, d.asignaciones.map((a) => [a.id, a.nodoOrganigrama, a.estado, a.avance]), activo]);
     if (firmaOrg !== ORG_PINTADO) {
       try {
         await OrgSCI.cargar();
-        OrgSCI.montar($("detOrganigrama"), { modo: "incidente", nodos: d.organigrama || [], editable: activo, acciones: accionesIncidente, staffActivo: staffDe(d) });
+        const esAdmin = YO.rol === "admin";
+        OrgSCI.montar($("detOrganigrama"), { modo: "incidente", nodos: d.organigrama || [], editable: activo && esAdmin, soloAsignados: !esAdmin, acciones: accionesIncidente, staffActivo: staffDe(d), seccionesOcultas: d.seccionesOcultas || [] });
         ORG_PINTADO = firmaOrg;
         if (activo) asegurarImagenOrg(DETALLE).catch(() => {});
       } catch (e) { $("detOrganigrama").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; }

@@ -13,8 +13,9 @@ const fs = require("fs");
 const path = require("path");
 const { generarWordPlantilla } = require("../utils/plantillaWord");
 const mongoose = require("mongoose");
-const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
-const { padresPermitidos, limpiarPersonas, aplicarPlan } = require("./organigrama");
+const { obtenerOrganigrama, mapaPosiciones, personaActual, planFormularios } = require("../utils/organigrama");
+const { aplicarPlan, construirNodos } = require("./organigrama");
+const { organigramaDeDelegacion } = require("./plantillas");
 const CARPETA_SCI = path.join(__dirname, "..", "uploads", "sci");
 const { procesarPadron, clave: claveNombre } = require("../utils/personalCsv");
 
@@ -153,46 +154,34 @@ router.post("/incidentes", async (req, res, next) => {
     // reintenta con el siguiente número.
     const hoy = new Date();
     const ymd = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, "0")}${String(hoy.getDate()).padStart(2, "0")}`;
-    const prefijo = `${delegacion === "Estatal" ? "EST" : prefijoDelegacion(delegacion)}-${ymd}-`;
+    const prefijo = `${prefijoDelegacion(delegacion)}-${ymd}-`;
 
-    // Organigrama que se armó en la pantalla de "Crear reporte".
-    // Llega con ids temporales; aquí se convierten en ids reales.
-    const mapa = mapaPosiciones(await obtenerOrganigrama());
-    const entrada = (Array.isArray(b.organigrama) ? b.organigrama : []).slice(0, 300);
-    const idPorTemp = {};
-    const nodos = [];
-    const unicosUsados = new Set();
-    for (const n of entrada) {
-      const pos = mapa[n.codigo];
-      if (!pos) continue;
-      if (!pos.permiteMultiples) { if (unicosUsados.has(pos.codigo)) continue; unicosUsados.add(pos.codigo); }
-      const _id = new mongoose.Types.ObjectId();
-      idPorTemp[String(n.id)] = String(_id);
-      nodos.push({ _id, codigo: pos.codigo, etiqueta: pos.permiteMultiples ? String(n.etiqueta || "").trim().slice(0, 80) : "", padreTemp: String(n.padreNodo || ""), personas: limpiarPersonas(n.personas) });
-    }
-    for (const n of nodos) {
-      const pos = mapa[n.codigo];
-      let padreNodo = "";
-      if (pos.permiteMultiples) {
-        const permitidos = padresPermitidos(mapa, n.codigo);
-        if (n.padreTemp.startsWith("pos:") && permitidos.includes(n.padreTemp.slice(4))) padreNodo = n.padreTemp;
-        else if (idPorTemp[n.padreTemp]) {
-          const padre = nodos.find((x) => String(x._id) === idPorTemp[n.padreTemp]);
-          if (padre && permitidos.includes(padre.codigo)) padreNodo = String(padre._id);
-        }
-        if (!padreNodo && mapa[pos.padre] && !mapa[pos.padre].permiteMultiples) padreNodo = "pos:" + pos.padre;
-      }
-      n.padreNodo = padreNodo;
-      delete n.padreTemp;
-    }
+    // Organigrama: lo pone Administración (el Estado). Se copia solo el que
+    // tiene asignado la dependencia (o el principal si no tiene uno propio).
+    const org = await obtenerOrganigrama();
+    const mapa = mapaPosiciones(org);
+    const plantilla = await organigramaDeDelegacion(delegacion);
+    const staffActivo = plantilla ? !!plantilla.staffActivo : false;
+    const seccionesOcultas = plantilla ? plantilla.seccionesOcultas || [] : [];
+    const nodos = plantilla
+      ? construirNodos(mapa, plantilla.nodos.map((n) => ({ ...n, id: String(n._id) })), { staffActivo, seccionesOcultas })
+      : [];
 
+    // Formularios y responsables: salen solos del organigrama (config/areasSci.js)
     const asignaciones = [];
-    const pedidas = Array.isArray(b.asignaciones) && b.asignaciones.length
-      ? b.asignaciones
-      : FORMULARIOS.map((f) => ({ formulario: f.codigo }));
-    for (const a of pedidas) {
-      if (!obtenerFormulario(a.formulario)) continue;
-      asignaciones.push(nuevaAsignacion({ ...a, nodoOrganigrama: idPorTemp[String(a.nodoTemp || "")] || "" }));
+    for (const it of planFormularios(org, nodos)) {
+      const def = obtenerFormulario(it.formulario);
+      if (!def || !(it.activa || it.obligatorio)) continue;
+      if (seccionesOcultas.includes(it.seccion) && !it.obligatorio) continue;
+      const persona = it.nodo ? personaActual(it.nodo) : null;
+      const pos = it.nodo ? mapa[it.nodo.codigo] : null;
+      asignaciones.push(nuevaAsignacion({
+        formulario: it.formulario,
+        etiqueta: def.multiple ? it.area : "",
+        area: it.area,
+        responsable: { nombre: persona?.nombre || "", telefono: persona?.telefono || "", posicion: pos ? pos.nombre + (it.nodo.etiqueta ? ` — ${it.nodo.etiqueta}` : "") : "" },
+        nodoOrganigrama: it.nodo ? String(it.nodo._id) : "",
+      }));
     }
     for (const n of nodos) n.asignacionesLigadas = asignaciones.filter((a) => a.nodoOrganigrama === String(n._id)).map((a) => String(a._id));
 
@@ -209,8 +198,9 @@ router.post("/incidentes", async (req, res, next) => {
           creadoPor: req.usuario._id, creadoPorNombre: req.usuario.nombre,
           asignaciones,
           organigrama: nodos,
-          staffActivo: b.staffActivo === undefined ? undefined : !!b.staffActivo,
-          bitacora: [{ quien: req.usuario.nombre, accion: nodos.length ? `Creó el reporte con ${nodos.length} puesto(s) en el organigrama` : "Creó el reporte" }],
+          staffActivo, seccionesOcultas,
+          plantillaId: plantilla ? plantilla._id : undefined, plantillaNombre: plantilla ? plantilla.nombre : "",
+          bitacora: [{ quien: req.usuario.nombre, accion: plantilla ? `Creó el reporte con el organigrama de Administración "${plantilla.nombre}" (${nodos.length} puesto(s))` : "Creó el reporte (sin organigrama asignado por Administración)" }],
         });
       } catch (e) {
         if (e.code !== 11000) throw e;
@@ -232,6 +222,8 @@ router.get("/incidentes/:id", async (req, res, next) => {
       victimasLista: inc.victimas,
       organigrama: inc.organigrama || [],
       staffActivo: inc.staffActivo,
+      seccionesOcultas: inc.seccionesOcultas || [],
+      plantillaNombre: inc.plantillaNombre || "",
       periodoActual: inc.periodoActual || 1,
       organigramaImagen: inc.organigramaImagen || "",
       organigramaFirma: inc.organigramaFirma || "",
@@ -247,6 +239,7 @@ router.put("/incidentes/:id", async (req, res, next) => {
     const b = req.body || {};
     for (const k of ["nombre", "tipo", "lugar", "descripcion"]) if (b[k] !== undefined) inc[k] = String(b[k]).slice(0, k === "descripcion" ? 3000 : 300);
     if (["Baja", "Media", "Alta", "Crítica"].includes(b.prioridad)) inc.prioridad = b.prioridad;
+    if (b.staffActivo !== undefined && req.usuario.rol !== "admin") return res.status(403).json({ error: "Solo Administración puede cambiar el organigrama." });
     if (b.staffActivo !== undefined) {
       inc.staffActivo = !!b.staffActivo;
       if (!inc.staffActivo) {
@@ -483,7 +476,7 @@ router.get("/personal/padron", soloAdmin, async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------- catálogos (sugerencias)
-router.get("/catalogos/:tipo", async (req, res, next) => {
+router.get("/catalogos/:tipo", soloAdmin, async (req, res, next) => {
   try {
     const filtro = { tipo: req.params.tipo };
     if (req.query.q) filtro.texto = new RegExp(escaparRegex(String(req.query.q).slice(0, 60)), "i");
@@ -492,7 +485,7 @@ router.get("/catalogos/:tipo", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.get("/catalogos", async (req, res, next) => {
+router.get("/catalogos", soloAdmin, async (req, res, next) => {
   try {
     const r = await Catalogo.aggregate([{ $group: { _id: "$tipo", n: { $sum: 1 }, ultima: { $max: "$updatedAt" } } }, { $sort: { _id: 1 } }]);
     res.json(r);
@@ -501,7 +494,7 @@ router.get("/catalogos", async (req, res, next) => {
 
 // ---------------------------------------------------------------- configuración de formularios SCI
 // Listas de opciones por pregunta. Todos las pueden ver; solo el admin las edita.
-router.get("/config-formularios", async (req, res, next) => {
+router.get("/config-formularios", soloAdmin, async (req, res, next) => {
   try {
     const guardadas = await OpcionesCampo.find().lean();
     const porClave = Object.fromEntries(guardadas.map((g) => [g.clave, g]));

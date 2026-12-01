@@ -104,6 +104,7 @@ const OrgSCI = (() => {
     const plantillas = hijosDe(t.codigo).filter((x) => !esStaff(x));
     const extras = multiplesQueCuelganDe(t.codigo).filter((m) => !plantillas.includes(m) && !esDescendiente(m.codigo, t.codigo));
     for (const h of [...plantillas, ...extras]) {
+      if (vista.soloAsignados && !tieneDebajo(vista, h.codigo)) continue;
       if (!h.permiteMultiples) {
         const n = rel.unico[h.codigo] || null;
         partes.push(`<li>${tarjeta(h, n, vista)}${subHTML(h, n, vista)}</li>`);
@@ -117,7 +118,7 @@ const OrgSCI = (() => {
       if (instancias.length) {
         for (const inst of instancias) { vista._pintados.add(inst); partes.push(`<li>${tarjeta(h, inst, vista)}${subHTML(h, inst, vista)}</li>`); }
         if (vista.editable && permitido) partes.push(`<li class="org-agregar"><button type="button" class="org-mas ${clase(h)}" data-agregar="${esc(h.codigo)}" data-padre="${esc(aqui.ref)}">+ Otra: ${esc(nombreCorto(h.nombre).replace(/ \(.*\)$/, ""))}</button></li>`);
-      } else {
+      } else if (!vista.soloAsignados) {
         // Recuadro vacío en su lugar (como en el de consulta)
         const key = `g:${h.codigo}:${aqui ? aqui.ref : ""}`;
         partes.push(`<li><button type="button" class="org-card fila ${clase(h)} vacio fantasma" data-key="${esc(key)}" data-agregar="${esc(h.codigo)}" data-padre="${permitido ? esc(aqui.ref) : ""}" ${permitido ? "" : 'data-bloqueado="1"'} title="${esc(h.nombre)}">
@@ -134,6 +135,8 @@ const OrgSCI = (() => {
     }
     return partes;
   }
+  // ¿Hay algún puesto activado en este puesto o debajo de él? (para mostrar solo lo esencial)
+  const tieneDebajo = (vista, codigo) => vista.nodos.some((n) => n.codigo === codigo || esDescendiente(n.codigo, codigo));
   function subHTML(t, nodo, vista, ctx) {
     const partes = hijosHTML(t, nodo, vista, ctx);
     return partes.length ? `<ul>${partes.join("")}</ul>` : "";
@@ -148,7 +151,7 @@ const OrgSCI = (() => {
       : !ref ? `<span class="org-switch-txt">${activo ? "Activado" : "Desactivado"}</span>` : "";
     return `<div class="org-staff ${activo ? "" : "apagado"}">
       <div class="org-grupo-titulo">Staff de Comando ${interruptor}</div>
-      ${activo ? `<div class="org-staff-fila">${lista.map((s) => tarjeta(s, nodoDe(s.codigo), vista, "staff")).join("")}</div>`
+      ${activo ? `<div class="org-staff-fila">${lista.filter((s) => !vista.soloAsignados || nodoDe(s.codigo)).map((s) => tarjeta(s, nodoDe(s.codigo), vista, "staff")).join("")}</div>`
         : `<div class="org-staff-off">No activado: el Comandante del Incidente cubre seguridad, información pública y enlace.</div>`}
     </div>`;
   }
@@ -191,11 +194,21 @@ const OrgSCI = (() => {
       <div class="org">
         <div class="org-cima">
           <div class="org-mando-fila">${tarjeta(r, nodoDe(r.codigo), vista, "grande")}${formulariosArea(r.seccion)}</div>
-          ${hijos.some(esStaff) ? staffHTML(hijos.filter(esStaff), vista, nodoDe) : ""}
+          ${hijos.some(esStaff) && !(vista.soloAsignados && (!vista.staffActivo || !hijos.filter(esStaff).some((x) => nodoDe(x.codigo)))) ? staffHTML(hijos.filter(esStaff), vista, nodoDe) : ""}
         </div>
         <div class="org-secciones">${hijos.filter((h) => !esStaff(h)).map((s) => {
           const n = nodoDe(s.codigo);
+          const oculta = (vista.seccionesOcultas || []).includes(s.seccion);
+          const conAreas = vista.editable && vista.acciones && vista.acciones.seccion;
+          if (oculta) {
+            return conAreas ? `<div class="org-col org-col-oculta ${clase(s)}">
+              <div class="org-col-titulo"><b>${esc(s.nombre)}</b><small>Área quitada: no está trabajando</small></div>
+              <button type="button" class="btn btn-borde btn-chico" data-seccion="${esc(s.seccion)}" data-mostrar="1">+ Incluir área</button>
+            </div>` : "";
+          }
+          if (vista.soloAsignados && !vista.nodos.some((x) => MAPA[x.codigo] && MAPA[x.codigo].seccion === s.seccion)) return "";
           return `<div class="org-col ${clase(s)}">
+            ${conAreas ? `<button type="button" class="org-quitar-area" data-seccion="${esc(s.seccion)}" data-mostrar="0" title="Quitar esta área del organigrama">Quitar área</button>` : ""}
             ${tarjeta(s, n, vista, "grande")}
             ${formulariosArea(s.seccion)}
             <ul class="org-lista">${hijosHTML(s, n, vista, { ref: n ? String(n._id) : "pos:" + s.codigo, codigo: s.codigo }).join("")}</ul>
@@ -501,6 +514,14 @@ const OrgSCI = (() => {
       }
       return;
     }
+    const area = e.target.closest(".org-lienzo [data-seccion]");
+    if (area) {
+      const vista = VISTAS.get(area.closest(".org-vista").parentElement);
+      if (vista && vista.acciones && vista.acciones.seccion) {
+        try { await vista.acciones.seccion(area.dataset.seccion, area.dataset.mostrar === "1"); } catch (ex) { SCI.aviso(ex.message); }
+      }
+      return;
+    }
     const el = e.target.closest(".org-lienzo .org-card, .org-lienzo [data-agregar]");
     if (!el) {
       // Clic fuera del recuadro: se cierra
@@ -659,5 +680,6 @@ const OrgSCI = (() => {
   }
 
   const esStaffCodigo = (codigo) => !!(MAPA[codigo] && esStaff(MAPA[codigo]));
-  return { cargar, posicion, montar, imagenOrganigrama, firmaOrganigrama, esStaff: esStaffCodigo, pintarReferencia, cerrarPanel, personaActual, nombreCorto, planFormularios, areas: () => (ORG ? ORG.areas || [] : []) };
+  const seccionDe = (codigo) => (MAPA[codigo] ? MAPA[codigo].seccion : "");
+  return { cargar, posicion, montar, imagenOrganigrama, firmaOrganigrama, esStaff: esStaffCodigo, seccionDe, pintarReferencia, cerrarPanel, personaActual, nombreCorto, planFormularios, areas: () => (ORG ? ORG.areas || [] : []) };
 })();
