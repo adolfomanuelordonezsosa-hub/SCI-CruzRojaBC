@@ -48,7 +48,10 @@ function nodosDefault(lista = RESPONSABLES_DEFAULT) {
     codigo: r.codigo,
     etiqueta: "",
     padreNodo: "",
-    personas: r.personas.map((nombre, k) => ({ nombre, telefono: "", rol: k === 0 ? "Titular" : "Relevo" })),
+    // Si el puesto lleva dos personas (Administración y Finanzas), las dos
+    // quedan juntas como responsables del puesto y salen en el organigrama
+    // y en los encabezados de los formularios.
+    personas: [{ nombre: r.personas.join(", "), telefono: "", rol: "Titular" }],
   }));
 }
 
