@@ -875,3 +875,6 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgba(200, 16, 46,
 .pla-desplegado.sin { border-left-color: var(--rojo); }
 .pla-estado { background: #fafafa; border: 1px solid var(--linea); border-left: 3px solid var(--suave); border-radius: 10px; padding: 9px 12px; font-size: .88rem; margin: 2px 0 12px; }
 .pla-estado.activo { border-left-color: var(--verde); background: #f3f8f5; }
+.pla-default { background: #fff; border: 1px solid var(--linea); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+.pla-default summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pla-default summary small { color: var(--suave); }

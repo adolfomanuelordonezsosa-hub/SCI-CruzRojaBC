@@ -136,6 +136,22 @@
           </div>
         </div>
         <div class="pla-desplegado" id="plaResumenDel"></div>
+        <details class="crear-bloque pla-default" id="plaDefaultCaja">
+          <summary><b>Responsables por defecto</b> <small>Nombres que traen los organigramas nuevos; se pueden cambiar</small></summary>
+          <div class="rejilla" style="margin-top:10px">
+            <label class="campo c3"><span>Comandante del Incidente</span><input type="text" data-def="CI" data-i="0" maxlength="150"></label>
+            <label class="campo c3"><span>Jefe de la Sección de Operaciones</span><input type="text" data-def="JSO" data-i="0" maxlength="150"></label>
+            <label class="campo c3"><span>Jefe de la Sección de Planificación</span><input type="text" data-def="JSP" data-i="0" maxlength="150"></label>
+            <label class="campo c3"><span>Jefe de la Sección de Logística</span><input type="text" data-def="JSL" data-i="0" maxlength="150"></label>
+            <label class="campo c3"><span>Jefe de la Sección de Administración y Finanzas</span><input type="text" data-def="JSAF" data-i="0" maxlength="150"></label>
+            <label class="campo c3"><span>Administración y Finanzas (segunda persona / relevo)</span><input type="text" data-def="JSAF" data-i="1" maxlength="150"></label>
+          </div>
+          <p class="error" id="errorDef"></p>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+            <button type="button" class="btn btn-borde btn-chico" id="btnDefRestaurar">Restaurar predeterminados</button>
+            <button type="button" class="btn btn-rojo btn-chico" id="btnDefGuardar">Guardar responsables por defecto</button>
+          </div>
+        </details>
         <div class="pla-lista" id="plaLista"></div>
       </div>
 

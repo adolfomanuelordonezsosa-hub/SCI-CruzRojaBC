@@ -7,7 +7,7 @@ const OrganigramaPlantilla = require("../models/OrganigramaPlantilla");
 const { requiereSesion, soloAdmin } = require("../middleware/auth");
 const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
 const { construirNodos } = require("./organigrama");
-const { NOMBRE_ORGANIGRAMA_DEFAULT, nodosDefault } = require("../config/organigramaDefault");
+const { NOMBRE_ORGANIGRAMA_DEFAULT, RESPONSABLES_DEFAULT, nodosDefault, obtenerResponsables, guardarResponsables } = require("../config/organigramaDefault");
 
 const router = express.Router();
 router.use(requiereSesion);
@@ -36,7 +36,7 @@ async function organigramaDeDelegacion() {
   const mapa = mapaPosiciones(await obtenerOrganigrama());
   return {
     _id: undefined, nombre: NOMBRE_ORGANIGRAMA_DEFAULT, descripcion: "", principal: true, staffActivo: false,
-    seccionesOcultas: [], delegaciones: [], nodos: construirNodos(mapa, nodosDefault()), origen: "default",
+    seccionesOcultas: [], delegaciones: [], nodos: construirNodos(mapa, nodosDefault(await obtenerResponsables())), origen: "default",
   };
 }
 
@@ -71,6 +71,14 @@ router.get("/organigrama-delegacion", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ---------------------------------------------------------------- responsables por defecto
+router.get("/responsables-default", soloAdmin, async (req, res, next) => {
+  try { res.json({ lista: await obtenerResponsables(), predeterminados: RESPONSABLES_DEFAULT }); } catch (err) { next(err); }
+});
+router.put("/responsables-default", soloAdmin, async (req, res, next) => {
+  try { res.json({ lista: await guardarResponsables((req.body || {}).lista, req.usuario.nombre) }); } catch (err) { next(err); }
+});
+
 // ---------------------------------------------------------------- administración
 router.get("/plantillas", soloAdmin, async (req, res, next) => {
   try {
@@ -100,7 +108,7 @@ router.post("/plantillas", soloAdmin, async (req, res, next) => {
       const esPrimero = !(await OrganigramaPlantilla.exists({}));
       // Organigrama nuevo: siempre trae los responsables por defecto
       const cuerpo = { nombre: NOMBRE_ORGANIGRAMA_DEFAULT, principal: esPrimero, ...b, desde: undefined };
-      if (!Array.isArray(cuerpo.nodos) || !cuerpo.nodos.length) cuerpo.nodos = nodosDefault();
+      if (!Array.isArray(cuerpo.nodos) || !cuerpo.nodos.length) cuerpo.nodos = nodosDefault(await obtenerResponsables());
       await aplicarCuerpo(p, cuerpo, req);
     }
     await p.save();

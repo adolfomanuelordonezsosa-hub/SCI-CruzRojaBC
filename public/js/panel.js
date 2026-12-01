@@ -274,6 +274,7 @@
   }
   async function mostrarListaPlantillas() {
     verBloquePla("lista");
+    cargarDefault();
     $("plaLista").innerHTML = `<div class="vacio">Cargando…</div>`;
     try { PLANTILLAS = await SCI.api("/api/admin/plantillas"); } catch (e) { $("plaLista").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
     // El desplegado es el marcado; si ninguno lo está, el último guardado (igual que el servidor)
@@ -294,6 +295,31 @@
       </article>`).join("")
       : `<div class="vacio">Todavía no hay organigramas. Usa <b>+ Crear nuevo organigrama</b>.</div>`;
   }
+  // Responsables por defecto (nombres predeterminados que Administración puede cambiar)
+  let DEF_PREDET = [];
+  function pintarDefault(lista) {
+    document.querySelectorAll("[data-def]").forEach((inp) => {
+      const r = lista.find((x) => x.codigo === inp.dataset.def);
+      inp.value = (r && r.personas[Number(inp.dataset.i)]) || "";
+    });
+  }
+  async function cargarDefault() {
+    try { const r = await SCI.api("/api/admin/responsables-default"); DEF_PREDET = r.predeterminados; pintarDefault(r.lista); } catch (e) { $("errorDef").textContent = e.message; }
+  }
+  $("btnDefRestaurar").addEventListener("click", () => pintarDefault(DEF_PREDET));
+  $("btnDefGuardar").addEventListener("click", async () => {
+    $("errorDef").textContent = "";
+    const porCodigo = {};
+    document.querySelectorAll("[data-def]").forEach((inp) => { (porCodigo[inp.dataset.def] = porCodigo[inp.dataset.def] || [])[Number(inp.dataset.i)] = inp.value.trim(); });
+    const lista = Object.entries(porCodigo).map(([codigo, personas]) => ({ codigo, personas: personas.filter(Boolean) }));
+    try {
+      const r = await SCI.api("/api/admin/responsables-default", { method: "PUT", body: { lista } });
+      pintarDefault(r.lista);
+      SCI.aviso("Responsables por defecto guardados. Los organigramas nuevos ya traen estos nombres.");
+      cargarOrgCrear();
+    } catch (ex) { $("errorDef").textContent = ex.message; }
+  });
+
   $("plaLista").addEventListener("click", (e) => {
     const t = e.target.closest("[data-pla]");
     if (t) abrirPlantilla(t.dataset.pla);
