@@ -199,7 +199,7 @@ router.post("/incidentes", async (req, res, next) => {
           asignaciones,
           organigrama: nodos,
           staffActivo, seccionesOcultas,
-          plantillaId: plantilla ? plantilla._id : undefined, plantillaNombre: plantilla ? plantilla.nombre : "",
+          plantillaId: plantilla && plantilla._id ? plantilla._id : undefined, plantillaNombre: plantilla ? plantilla.nombre : "",
           bitacora: [{ quien: req.usuario.nombre, accion: plantilla ? `Creó el reporte con el organigrama de Administración "${plantilla.nombre}" (${nodos.length} puesto(s))` : "Creó el reporte (sin organigrama asignado por Administración)" }],
         });
       } catch (e) {

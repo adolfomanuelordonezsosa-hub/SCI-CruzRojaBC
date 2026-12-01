@@ -130,6 +130,7 @@
     clearInterval(refrescoActivos);
     if (v === "activos") { cargarActivos(); refrescoActivos = setInterval(cargarActivos, 15000); }
     if (v === "historico") cargarHistorico();
+    if (v === "crear") cargarOrgCrear();
     if (v === "usuarios") cargarUsuarios();
     if (v === "integracion") cargarCatalogos();
     if (v === "configuracion") cargarConfiguracion();
@@ -184,9 +185,12 @@
     try {
       CREAR_ORG = await SCI.api(`/api/admin/organigrama-delegacion?delegacion=${encodeURIComponent(del)}`);
     } catch (e) { CREAR_ORG = null; }
-    CREAR_NODOS = CREAR_ORG ? (CREAR_ORG.nodos || []).map((n) => ({ ...n, _id: String(n._id) })) : [];
+    CREAR_NODOS = CREAR_ORG ? (CREAR_ORG.nodos || []).map((n, i) => ({ ...n, _id: String(n._id || "d" + i) })) : [];
+    // Nombre del reporte por defecto: el nombre que Administración le dio al organigrama
+    const nom = $("cNombre");
+    if (CREAR_ORG && (!nom.value.trim() || nom.dataset.auto === nom.value)) { nom.value = CREAR_ORG.nombre; nom.dataset.auto = CREAR_ORG.nombre; }
     if (CREAR_ORG) {
-      $("crearOrgInfo").innerHTML = `Organigrama de Administración (Estado, para todas las dependencias): <b>${esc(CREAR_ORG.nombre)}</b> · ${CREAR_ORG.conResponsable} puesto(s) con responsable. Toca un puesto para ver su detalle.`
+      $("crearOrgInfo").innerHTML = `Organigrama de Administración (último creado, para todas las dependencias): <b>${esc(CREAR_ORG.nombre)}</b> · ${CREAR_ORG.conResponsable} puesto(s) con responsable. Toca un puesto para ver su detalle.`
         + (YO.rol === "admin" ? ` <a href="#organigrama" data-vista-link="organigrama">Cambiar organigrama</a>` : "");
     } else {
       $("crearOrgInfo").innerHTML = YO.rol === "admin"
@@ -245,6 +249,8 @@
       $("formCrear").reset();
       $("cDelegacion").value = YO.rol !== "admin" ? YO.delegacion : del;
       OrgSCI.cerrarPanel($("crearOrganigrama"));
+      $("cNombre").dataset.auto = "";
+      cargarOrgCrear();
       SCI.aviso(`Reporte ${r.folio} creado. Ya puedes mandar los QR.`);
       actualizarContadores();
       mostrarVista("activos");
@@ -271,15 +277,16 @@
     $("plaLista").innerHTML = `<div class="vacio">Cargando…</div>`;
     try { PLANTILLAS = await SCI.api("/api/admin/plantillas"); } catch (e) { $("plaLista").innerHTML = `<div class="vacio">${esc(e.message)}</div>`; return; }
     // El desplegado es el marcado; si ninguno lo está, el último guardado (igual que el servidor)
-    const desplegado = PLANTILLAS.find((p) => p.principal) || PLANTILLAS.slice().sort((a, b) => new Date(b.actualizado) - new Date(a.actualizado))[0];
+    const recientes = PLANTILLAS.slice().sort((a, b) => new Date(b.actualizado) - new Date(a.actualizado));
+    const desplegado = recientes.find((p) => p.puestos) || recientes[0];
     $("plaResumenDel").innerHTML = desplegado
-      ? `<b>Desplegado para todas las dependencias:</b> ${esc(desplegado.nombre)} <small>(${CONFIG.delegaciones.map(esc).join(", ")})</small>`
-      : `<b>Sin organigrama desplegado.</b> <small>Crea uno y usa “Guardar y desplegar”.</small>`;
+      ? `<b>En uso en los reportes nuevos de todas las dependencias:</b> ${esc(desplegado.nombre)} <small>(último creado o guardado)</small>`
+      : `<b>Todavía no hay organigramas.</b> <small>Los reportes usan los responsables por defecto.</small>`;
     $("plaResumenDel").classList.toggle("sin", !desplegado);
     $("plaLista").innerHTML = PLANTILLAS.length ? PLANTILLAS.map((p) => `
       <article class="pla-tarjeta" data-pla="${esc(p.id)}">
         <div>
-          <h3>${esc(p.nombre)} ${desplegado && String(desplegado.id) === String(p.id) ? `<span class="etiqueta e-terminado">Desplegado · todas las dependencias</span>` : ""}</h3>
+          <h3>${esc(p.nombre)} ${desplegado && String(desplegado.id) === String(p.id) ? `<span class="etiqueta e-terminado">En uso · todas las dependencias</span>` : ""}</h3>
           <div class="inc-meta"><span>${p.conResponsable} puesto(s) con responsable</span><span>Staff de Comando: ${p.staffActivo ? "sí" : "no"}</span>${p.seccionesOcultas.length ? `<span>Áreas quitadas: ${p.seccionesOcultas.map(esc).join(", ")}</span>` : ""}</div>
           <div class="inc-meta"><span>Actualizó: ${esc(p.actualizadoPorNombre || "—")} · ${SCI.fecha(p.actualizado)}</span></div>
         </div>
@@ -293,7 +300,7 @@
   });
   $("btnNuevoOrg").addEventListener("click", async () => {
     try {
-      const p = await SCI.api("/api/admin/plantillas", { method: "POST", body: { nombre: "Nuevo organigrama", nodos: [], staffActivo: false, seccionesOcultas: [] } });
+      const p = await SCI.api("/api/admin/plantillas", { method: "POST", body: { staffActivo: false, seccionesOcultas: [] } });
       editarPlantilla(p);
       $("plaNombre").focus();
       $("plaNombre").select();
@@ -315,12 +322,8 @@
     $("plaNombre").value = p.nombre;
     $("plaDescripcion").value = p.descripcion || "";
     $("errorPla").textContent = "";
-    const desp = PLANTILLAS.find((x) => x.principal);
-    const esDesplegado = p.principal || (!desp && PLANTILLAS.length <= 1);
-    $("plaEstado").innerHTML = esDesplegado
-      ? `<b>Este organigrama está desplegado</b> para todas las dependencias. Al guardar, los nuevos reportes de cualquier dependencia lo usan.`
-      : `Este organigrama <b>no está desplegado</b>${desp ? ` (ahora está desplegado “${esc(desp.nombre)}”)` : ""}. Usa “Guardar y desplegar” para que todas las dependencias lo usen.`;
-    $("plaEstado").classList.toggle("activo", !!esDesplegado);
+    $("plaEstado").innerHTML = `Al guardar, este organigrama queda <b>en uso</b> para los reportes nuevos de todas las dependencias (siempre se usa el último que se creó o guardó).`;
+    $("plaEstado").classList.add("activo");
     refrescarPla();
   }
   for (const id of ["plaNombre", "plaDescripcion"]) $(id).addEventListener("input", () => { if (PLA) PLA.sucio = true; });
@@ -380,7 +383,7 @@
     $("errorPla").textContent = "";
     const nombre = $("plaNombre").value.trim();
     if (!nombre) { $("errorPla").textContent = "Escribe el nombre del organigrama."; return null; }
-    const btn = $(desplegar ? "btnPlaDesplegar" : "btnPlaGuardar");
+    const btn = $("btnPlaGuardar");
     btn.disabled = true;
     try {
       const p = await SCI.api(`/api/admin/plantillas/${PLA.id}`, {
@@ -393,14 +396,13 @@
       });
       PLANTILLAS = await SCI.api("/api/admin/plantillas");
       editarPlantilla(p);
-      SCI.aviso(desplegar ? "Organigrama desplegado para todas las dependencias." : "Organigrama guardado.");
+      SCI.aviso("Organigrama guardado: ya se usa en los reportes nuevos de todas las dependencias.");
       cargarOrgCrear();
       return p;
     } catch (ex) { $("errorPla").textContent = ex.message; return null; }
     finally { btn.disabled = false; }
   }
-  $("btnPlaGuardar").addEventListener("click", () => guardarPla(false));
-  $("btnPlaDesplegar").addEventListener("click", () => guardarPla(true));
+  $("btnPlaGuardar").addEventListener("click", () => guardarPla(true));
   $("btnPlaDuplicar").addEventListener("click", async () => {
     if (PLA.sucio && !(await guardarPla())) return;
     try {
@@ -411,7 +413,7 @@
     } catch (ex) { SCI.aviso(ex.message); }
   });
   $("btnPlaBorrar").addEventListener("click", async () => {
-    if (!confirm(`¿Eliminar el organigrama "${PLA.nombre}"?${PLA.principal ? "\nEs el organigrama desplegado: las dependencias usarán el último organigrama guardado hasta que despliegues otro." : ""}\nLos reportes ya creados no cambian.`)) return;
+    if (!confirm(`¿Eliminar el organigrama "${PLA.nombre}"?\nLos reportes nuevos usarán el siguiente organigrama más reciente.\nLos reportes ya creados no cambian.`)) return;
     try {
       await SCI.api(`/api/admin/plantillas/${PLA.id}`, { method: "DELETE" });
       PLA = null;

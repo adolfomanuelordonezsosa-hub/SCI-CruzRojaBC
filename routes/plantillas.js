@@ -7,6 +7,7 @@ const OrganigramaPlantilla = require("../models/OrganigramaPlantilla");
 const { requiereSesion, soloAdmin } = require("../middleware/auth");
 const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
 const { construirNodos } = require("./organigrama");
+const { NOMBRE_ORGANIGRAMA_DEFAULT, nodosDefault } = require("../config/organigramaDefault");
 
 const router = express.Router();
 router.use(requiereSesion);
@@ -24,15 +25,19 @@ function resumen(p, conNodos = false) {
   };
 }
 
-// Organigrama desplegado por Administración: es el MISMO para todas las
-// dependencias (Estatal, Tijuana, Tecate, San Quintín...), sin importar cuál
-// se elija al crear el reporte. Si ninguno está marcado como desplegado, se
-// usa el último que se guardó.
+// Organigrama de Administración para los reportes: SIEMPRE el último que se
+// hizo o se guardó, y es el mismo para TODAS las dependencias (Estatal,
+// Tijuana, Tecate, San Quintín...). Se saltan los que están vacíos. Si no hay
+// ninguno, se usan los responsables por defecto (config/organigramaDefault.js).
 async function organigramaDeDelegacion() {
-  let p = await OrganigramaPlantilla.findOne({ principal: true }).lean();
-  if (!p) p = await OrganigramaPlantilla.findOne().sort({ updatedAt: -1 }).lean();
-  if (!p) return null;
-  return { ...p, origen: "estado" };
+  const lista = await OrganigramaPlantilla.find().sort({ updatedAt: -1 }).limit(20).lean();
+  const p = lista.find((x) => (x.nodos || []).length) || lista[0];
+  if (p) return { ...p, origen: "estado" };
+  const mapa = mapaPosiciones(await obtenerOrganigrama());
+  return {
+    _id: undefined, nombre: NOMBRE_ORGANIGRAMA_DEFAULT, descripcion: "", principal: true, staffActivo: false,
+    seccionesOcultas: [], delegaciones: [], nodos: construirNodos(mapa, nodosDefault()), origen: "default",
+  };
 }
 
 async function aplicarCuerpo(p, b, req) {
@@ -93,7 +98,10 @@ router.post("/plantillas", soloAdmin, async (req, res, next) => {
       await aplicarCuerpo(p, { nombre: b.nombre || `${origen.nombre} (copia)`, descripcion: origen.descripcion, staffActivo: origen.staffActivo, seccionesOcultas: origen.seccionesOcultas, nodos: origen.nodos.map((n) => ({ ...n, id: String(n._id) })) }, req);
     } else {
       const esPrimero = !(await OrganigramaPlantilla.exists({}));
-      await aplicarCuerpo(p, { nombre: "Nuevo organigrama", principal: esPrimero, ...b, desde: undefined }, req);
+      // Organigrama nuevo: siempre trae los responsables por defecto
+      const cuerpo = { nombre: NOMBRE_ORGANIGRAMA_DEFAULT, principal: esPrimero, ...b, desde: undefined };
+      if (!Array.isArray(cuerpo.nodos) || !cuerpo.nodos.length) cuerpo.nodos = nodosDefault();
+      await aplicarCuerpo(p, cuerpo, req);
     }
     await p.save();
     await exclusividad(p);
