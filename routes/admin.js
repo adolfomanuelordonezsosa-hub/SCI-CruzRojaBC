@@ -156,11 +156,11 @@ router.post("/incidentes", async (req, res, next) => {
     const ymd = `${hoy.getFullYear()}${String(hoy.getMonth() + 1).padStart(2, "0")}${String(hoy.getDate()).padStart(2, "0")}`;
     const prefijo = `${prefijoDelegacion(delegacion)}-${ymd}-`;
 
-    // Organigrama: lo pone Administración (el Estado). Se copia solo el que
-    // tiene asignado la dependencia (o el principal si no tiene uno propio).
+    // Organigrama: lo pone Administración (el Estado) y es el mismo para
+    // todas las dependencias, sin importar la delegación del reporte.
     const org = await obtenerOrganigrama();
     const mapa = mapaPosiciones(org);
-    const plantilla = await organigramaDeDelegacion(delegacion);
+    const plantilla = await organigramaDeDelegacion();
     const staffActivo = plantilla ? !!plantilla.staffActivo : false;
     const seccionesOcultas = plantilla ? plantilla.seccionesOcultas || [] : [];
     const nodos = plantilla

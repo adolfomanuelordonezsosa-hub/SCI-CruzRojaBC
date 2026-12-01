@@ -53,7 +53,7 @@
     <!-- ===================================================== CREAR -->
     <section class="panel vista" id="vista-crear">
       <h2>Crear reporte de incidente</h2>
-      <p class="ayuda">Llena los datos generales. El organigrama del incidente lo pone Administración (Estado) y aparece solo según la delegación. Al guardar se genera un QR por sección para mandarlo a cada responsable.</p>
+      <p class="ayuda">Llena los datos generales. El organigrama del incidente lo pone Administración (Estado) y es el mismo para todas las dependencias. Al guardar se genera un QR por sección para mandarlo a cada responsable.</p>
       <form id="formCrear">
         <div class="rejilla">
           <label class="campo c4"><span>Nombre del incidente *</span><input type="text" id="cNombre" required maxlength="200" placeholder="Ej. Choque múltiple Blvd. 2000 km 12"></label>
@@ -109,7 +109,7 @@
     <!-- ===================================================== USUARIOS -->
     <section class="panel vista oculto" id="vista-usuarios">
       <h2>Usuarios del sistema</h2>
-      <p class="ayuda"><b>Administrador (Estado):</b> ve todo el estado, crea y asigna los organigramas, maneja personal, usuarios e integraciones, borra y reabre reportes. <b>Subadministrador (dependencia):</b> solo su delegación; crea reportes (con el organigrama que le asignó Administración), ve reportes activos e histórico, cierra y descarga. La delegación <b>Estatal</b> es para reportes a nivel estado.</p>
+      <p class="ayuda"><b>Administrador (Estado):</b> ve todo el estado, crea y despliega el organigrama para todas las dependencias, maneja personal, usuarios e integraciones, borra y reabre reportes. <b>Subadministrador (dependencia):</b> solo su delegación; crea reportes (con el organigrama que desplegó Administración), ve reportes activos e histórico, cierra y descarga. La delegación <b>Estatal</b> es para reportes a nivel estado.</p>
       <form id="formUsuario" class="rejilla" style="margin-bottom:14px">
         <label class="campo c2"><span>Nombre completo</span><input type="text" id="uNombre" required></label>
         <label class="campo c2"><span>Usuario</span><input type="text" id="uUsuario" required autocapitalize="none"></label>
@@ -128,14 +128,14 @@
         <div class="pla-cab">
           <div>
             <h2>Organigramas SCI de Administración</h2>
-            <p class="ayuda">Administración (Estado) arma el organigrama, pone los nombres, quita las áreas que no trabajan y lo asigna a cada dependencia. Cuando una dependencia crea un reporte, le aparece solo el organigrama que tiene asignado. Las dependencias sin organigrama propio usan el <b>principal</b>.</p>
+            <p class="ayuda">Administración (Estado) arma el organigrama, pone los nombres y quita las áreas que no trabajan. El organigrama <b>desplegado</b> es el mismo para <b>todas</b> las dependencias: cuando cualquiera crea un reporte (Estatal, Tijuana, Tecate, San Quintín…), le aparece solo. Puedes tener varios guardados y desplegar el que se necesite en cada momento.</p>
           </div>
           <div class="pla-botones">
             <button type="button" class="btn btn-borde btn-chico" id="btnVerReferencia">Ver estructura NOM-010</button>
             <button type="button" class="btn btn-rojo" id="btnNuevoOrg">+ Crear nuevo organigrama</button>
           </div>
         </div>
-        <div class="pla-delegaciones" id="plaResumenDel"></div>
+        <div class="pla-desplegado" id="plaResumenDel"></div>
         <div class="pla-lista" id="plaLista"></div>
       </div>
 
@@ -150,12 +150,7 @@
           <label class="campo c3"><span>Nombre del organigrama *</span><input type="text" id="plaNombre" maxlength="150" placeholder="Ej. Organigrama Estatal temporada de lluvias"></label>
           <label class="campo c3"><span>Notas</span><input type="text" id="plaDescripcion" maxlength="1000" placeholder="Para qué se usa, vigencia…"></label>
         </div>
-        <label class="pla-check"><input type="checkbox" id="plaPrincipal"> Organigrama principal (lo usan las dependencias que no tienen uno asignado)</label>
-        <div class="crear-bloque">
-          <h3>Dependencias que trabajan con este organigrama</h3>
-          <p class="ayuda">Marca una por una. Cada dependencia trabaja con un solo organigrama: si ya tenía otro, se le cambia a este al guardar. Los reportes ya creados conservan su organigrama.</p>
-          <div class="pla-chips" id="plaDelegaciones"></div>
-        </div>
+        <p class="pla-estado" id="plaEstado"></p>
         <div class="crear-bloque">
           <h3>Responsables y áreas</h3>
           <p class="ayuda">Un toque en un puesto para poner el nombre del responsable. Usa <b>Quitar área</b> en las áreas que no están trabajando y el interruptor del Staff de Comando si no se necesita. Solo los puestos con nombre quedan en el organigrama.</p>
@@ -166,7 +161,8 @@
           <button type="button" class="btn btn-peligro" id="btnPlaBorrar">Eliminar organigrama</button>
           <span style="margin-right:auto"></span>
           <button type="button" class="btn btn-borde" id="btnPlaDuplicar">Duplicar</button>
-          <button type="button" class="btn btn-rojo" id="btnPlaGuardar">Guardar organigrama</button>
+          <button type="button" class="btn btn-borde" id="btnPlaGuardar">Guardar sin desplegar</button>
+          <button type="button" class="btn btn-rojo" id="btnPlaDesplegar">Guardar y desplegar a todas las dependencias</button>
         </div>
       </div>
 

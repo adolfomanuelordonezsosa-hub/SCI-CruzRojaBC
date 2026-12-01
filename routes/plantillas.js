@@ -1,11 +1,10 @@
 // Organigramas de Administración (el Estado). Administración los crea,
-// les pone nombres, quita las áreas que no trabajan y los asigna a cada
-// dependencia. Las dependencias solo los reciben al crear un reporte.
+// les pone nombres, quita las áreas que no trabajan y despliega uno para
+// TODAS las dependencias. Las dependencias solo lo reciben al crear un reporte.
 // Va montado en /api/admin.
 const express = require("express");
 const OrganigramaPlantilla = require("../models/OrganigramaPlantilla");
 const { requiereSesion, soloAdmin } = require("../middleware/auth");
-const { DELEGACIONES } = require("../config/formularios");
 const { obtenerOrganigrama, mapaPosiciones } = require("../utils/organigrama");
 const { construirNodos } = require("./organigrama");
 
@@ -25,13 +24,15 @@ function resumen(p, conNodos = false) {
   };
 }
 
-// Organigrama que le toca a una dependencia: el asignado o, si no tiene, el principal.
-async function organigramaDeDelegacion(delegacion) {
-  let p = await OrganigramaPlantilla.findOne({ delegaciones: delegacion }).lean();
-  let origen = "asignado";
-  if (!p) { p = await OrganigramaPlantilla.findOne({ principal: true }).lean(); origen = "principal"; }
+// Organigrama desplegado por Administración: es el MISMO para todas las
+// dependencias (Estatal, Tijuana, Tecate, San Quintín...), sin importar cuál
+// se elija al crear el reporte. Si ninguno está marcado como desplegado, se
+// usa el último que se guardó.
+async function organigramaDeDelegacion() {
+  let p = await OrganigramaPlantilla.findOne({ principal: true }).lean();
+  if (!p) p = await OrganigramaPlantilla.findOne().sort({ updatedAt: -1 }).lean();
   if (!p) return null;
-  return { ...p, origen };
+  return { ...p, origen: "estado" };
 }
 
 async function aplicarCuerpo(p, b, req) {
@@ -44,7 +45,6 @@ async function aplicarCuerpo(p, b, req) {
   if (b.staffActivo !== undefined) p.staffActivo = !!b.staffActivo;
   if (b.seccionesOcultas !== undefined) p.seccionesOcultas = (Array.isArray(b.seccionesOcultas) ? b.seccionesOcultas : []).filter((s) => SECCIONES.includes(s));
   if (b.principal !== undefined) p.principal = !!b.principal;
-  if (b.delegaciones !== undefined) p.delegaciones = [...new Set((Array.isArray(b.delegaciones) ? b.delegaciones : []).filter((d) => DELEGACIONES.includes(d)))];
   if (b.nodos !== undefined) {
     const mapa = mapaPosiciones(await obtenerOrganigrama());
     p.nodos = construirNodos(mapa, b.nodos, { staffActivo: p.staffActivo, seccionesOcultas: p.seccionesOcultas });
@@ -52,17 +52,15 @@ async function aplicarCuerpo(p, b, req) {
   p.actualizadoPorNombre = req.usuario.nombre;
 }
 
-// Una dependencia solo trabaja con un organigrama; y solo hay un principal.
+// Solo hay un organigrama desplegado a la vez (para todas las dependencias).
 async function exclusividad(p) {
-  if (p.delegaciones.length) await OrganigramaPlantilla.updateMany({ _id: { $ne: p._id } }, { $pull: { delegaciones: { $in: p.delegaciones } } });
   if (p.principal) await OrganigramaPlantilla.updateMany({ _id: { $ne: p._id }, principal: true }, { $set: { principal: false } });
 }
 
 // ---------------------------------------------------------------- consulta para crear reporte (todos)
 router.get("/organigrama-delegacion", async (req, res, next) => {
   try {
-    const delegacion = req.usuario.rol === "admin" ? String(req.query.delegacion || "") : req.usuario.delegacion;
-    const p = await organigramaDeDelegacion(delegacion);
+    const p = await organigramaDeDelegacion();
     if (!p) return res.json(null);
     res.json({ ...resumen(p, true), origen: p.origen });
   } catch (err) { next(err); }

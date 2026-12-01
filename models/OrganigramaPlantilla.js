@@ -1,10 +1,8 @@
 const mongoose = require("mongoose");
 
-// Organigrama que arma Administración (el Estado). Se asigna a una o varias
-// dependencias (delegaciones); cuando una dependencia crea un reporte, el
-// organigrama asignado se copia solo al incidente.
-// Una dependencia solo puede tener UN organigrama asignado a la vez.
-// El organigrama "principal" se usa en las dependencias que no tienen uno propio.
+// Organigrama que arma Administración (el Estado). El que está desplegado
+// ("principal") es el mismo para TODAS las dependencias: cuando cualquiera
+// crea un reporte, se copia solo al incidente. Solo hay uno desplegado.
 const personaSchema = new mongoose.Schema(
   {
     nombre: { type: String, default: "" },
@@ -34,7 +32,7 @@ const plantillaSchema = new mongoose.Schema(
     staffActivo: { type: Boolean, default: false },
     seccionesOcultas: [{ type: String }], // áreas que no están trabajando
     nodos: [nodoSchema],
-    delegaciones: [{ type: String }],     // dependencias que trabajan con este organigrama
+    delegaciones: [{ type: String }],     // (ya no se usa: el desplegado aplica a todas)
     creadoPorNombre: String,
     actualizadoPorNombre: String,
   },
