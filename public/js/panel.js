@@ -232,6 +232,32 @@
       + (sinNombre.length ? ` <b>Sin responsable todavía:</b> ${[...new Set(sinNombre)].map(esc).join(", ")}.` : "");
   }
 
+  // Divisiones que atienden el reporte (cada una con su supervisor)
+  function filaDivision() {
+    const d = document.createElement("div");
+    d.className = "rejilla fila-division";
+    d.innerHTML = `
+      <label class="campo c2"><span>División</span><input type="text" class="dvNombre" list="dvLista" maxlength="80" placeholder="Ej. Rosarito"></label>
+      <label class="campo c2"><span>Supervisor de la división</span><input type="text" class="dvSup" maxlength="150" placeholder="Nombre"></label>
+      <label class="campo c1"><span>Teléfono</span><input type="tel" class="dvTel" maxlength="40"></label>
+      <div class="campo c1" style="justify-content:flex-end"><button type="button" class="btn btn-borde btn-chico dvQuitar">Quitar</button></div>`;
+    d.querySelector(".dvQuitar").addEventListener("click", () => { d.remove(); });
+    return d;
+  }
+  $("btnAgregarDivision").addEventListener("click", () => {
+    if (!document.getElementById("dvLista")) {
+      const dl = document.createElement("datalist"); dl.id = "dvLista";
+      dl.innerHTML = CONFIG.delegaciones.filter((x) => x !== "Estatal").map((x) => `<option value="${esc(x)}">`).join("");
+      document.body.appendChild(dl);
+    }
+    const f = filaDivision(); $("crearDivisiones").appendChild(f); f.querySelector(".dvNombre").focus();
+  });
+  function divisionesCrear() {
+    return [...document.querySelectorAll("#crearDivisiones .fila-division")].map((f) => ({
+      nombre: f.querySelector(".dvNombre").value.trim(), supervisor: f.querySelector(".dvSup").value.trim(), telefono: f.querySelector(".dvTel").value.trim(),
+    })).filter((d) => d.nombre);
+  }
+
   $("formCrear").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("errorCrear").textContent = "";
@@ -243,10 +269,12 @@
         body: {
           nombre: $("cNombre").value, tipo: $("cTipo").value, delegacion: $("cDelegacion").value,
           lugar: $("cLugar").value, descripcion: $("cDescripcion").value, prioridad: $("cPrioridad").value,
+          divisiones: divisionesCrear(),
         },
       });
       const del = $("cDelegacion").value;
       $("formCrear").reset();
+      $("crearDivisiones").innerHTML = "";
       $("cDelegacion").value = YO.rol !== "admin" ? YO.delegacion : del;
       OrgSCI.cerrarPanel($("crearOrganigrama"));
       $("cNombre").dataset.auto = "";

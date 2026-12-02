@@ -198,6 +198,29 @@ router.post("/incidentes", async (req, res, next) => {
         nodoOrganigrama: it.nodo ? String(it.nodo._id) : "",
       }));
     }
+    // División(es) que atienden el reporte: cada una lleva su SCI-204 y su
+    // SCI-214 con su supervisor, en lugar de que todo le llegue al Jefe de Operaciones.
+    const divisiones = (Array.isArray(b.divisiones) ? b.divisiones : []).slice(0, 20)
+      .map((d) => ({ nombre: String(d.nombre || "").trim().slice(0, 80), supervisor: String(d.supervisor || "").trim().slice(0, 150), telefono: String(d.telefono || "").trim().slice(0, 40) }))
+      .filter((d) => d.nombre);
+    if (divisiones.length && !seccionesOcultas.includes("Operaciones")) {
+      const hayJSO = nodos.some((n) => n.codigo === "JSO");
+      for (let i = asignaciones.length - 1; i >= 0; i--) {
+        const a = asignaciones[i];
+        if (a.formulario === "SCI-204" || (a.formulario === "SCI-214" && a.area === "Sección de Operaciones")) asignaciones.splice(i, 1);
+      }
+      for (const d of divisiones) {
+        const nodo = { _id: new mongoose.Types.ObjectId(), codigo: "DIV", etiqueta: d.nombre, padreNodo: hayJSO ? "pos:JSO" : "", personas: d.supervisor ? [{ nombre: d.supervisor, telefono: d.telefono, rol: "Titular" }] : [], notas: "" };
+        nodos.push(nodo);
+        for (const f of ["SCI-204", "SCI-214"]) {
+          asignaciones.push(nuevaAsignacion({
+            formulario: f, etiqueta: d.nombre, area: "Sección de Operaciones",
+            responsable: { nombre: d.supervisor, telefono: d.telefono, posicion: `Supervisor de División — ${d.nombre}` },
+            nodoOrganigrama: String(nodo._id),
+          }));
+        }
+      }
+    }
     for (const n of nodos) n.asignacionesLigadas = asignaciones.filter((a) => a.nodoOrganigrama === String(n._id)).map((a) => String(a._id));
 
     let inc = null;
