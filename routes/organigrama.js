@@ -155,10 +155,14 @@ function aplicarPlan(inc, org, req) {
     if (!def) continue;
     // Los formularios por periodo se actualizan solo en el periodo en curso
     const lista = esPeriodico(it.formulario) ? inc.asignaciones.filter((x) => (x.periodo || 1) === periodoActual) : inc.asignaciones;
-    let a = lista.find((x) => x.formulario === it.formulario && x.area === it.area);
-    if (!a && !def.multiple) a = lista.find((x) => x.formulario === it.formulario && !x.area);
-    if (!a && def.multiple) a = lista.find((x) => x.formulario === it.formulario && !x.area && !x.responsable?.nombre && x.estado === "pendiente" && !(x.avance > 0));
+    let a = it.dinamico
+      ? lista.find((x) => x.formulario === it.formulario && x.nodoOrganigrama === String(it.nodo._id))
+      : lista.find((x) => x.formulario === it.formulario && x.area === it.area);
+    if (it.dinamico && !a) a = lista.find((x) => x.formulario === it.formulario && !x.nodoOrganigrama && x.etiqueta === it.etiqueta);
+    if (!a && !def.multiple && !it.dinamico) a = lista.find((x) => x.formulario === it.formulario && !x.area);
+    if (!a && def.multiple && !it.dinamico) a = lista.find((x) => x.formulario === it.formulario && !x.area && !x.responsable?.nombre && x.estado === "pendiente" && !(x.avance > 0));
     if (a && !a.area) a.area = it.area;
+    if (a && it.verifica && !a.verifica) a.verifica = it.verifica;
     if (!it.nodo) {
       // Ya no hay nadie en el organigrama para ese formulario: se desliga (el nombre se queda)
       if (a && a.nodoOrganigrama) a.nodoOrganigrama = "";
@@ -170,7 +174,7 @@ function aplicarPlan(inc, org, req) {
     const nid = String(it.nodo._id);
     if (!a) {
       if (!it.activa && !it.obligatorio) continue;
-      inc.asignaciones.push({ formulario: it.formulario, area: it.area, etiqueta: def.multiple ? it.area : "", responsable: {}, token: tokenAleatorio(18), periodo: esPeriodico(it.formulario) ? periodoActual : 1 });
+      inc.asignaciones.push({ formulario: it.formulario, area: it.area, etiqueta: it.etiqueta || (def.multiple ? it.area : ""), verifica: it.verifica || "", responsable: {}, token: tokenAleatorio(18), periodo: esPeriodico(it.formulario) ? periodoActual : 1 });
       a = inc.asignaciones[inc.asignaciones.length - 1];
     } else if (!a.nodoOrganigrama && a.responsable?.nombre) {
       continue; // lo pusieron a mano: no se toca

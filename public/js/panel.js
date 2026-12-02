@@ -618,7 +618,7 @@
       ${d.asignaciones.map((a) => `
         <tr data-aid="${a.id}">
           <td><b style="color:var(--rojo)">${a.formulario}</b> ${esc(a.titulo)}${a.periodico ? ` <span class="etiqueta e-periodo">Periodo ${a.periodo}</span>` : ""}${a.etiqueta ? `<br><small class="ayuda">${esc(a.etiqueta)}</small>` : ""}</td>
-          <td>${a.responsable?.nombre ? esc(a.responsable.nombre) : `<span class="ayuda">Sin asignar</span>`}${a.responsable?.telefono ? `<br><small class="ayuda">${esc(a.responsable.telefono)}</small>` : ""}</td>
+          <td>${a.responsable?.nombre ? esc(a.responsable.nombre) : `<span class="ayuda">Sin asignar</span>`}${a.verifica ? `<br><small class="ayuda">${esc(a.verifica)}</small>` : ""}${a.responsable?.telefono ? `<br><small class="ayuda">${esc(a.responsable.telefono)}</small>` : ""}</td>
           <td><span class="etiqueta e-${a.estado}">${ESTADOS[a.estado]}</span>${a.abiertoPrimeraVez ? "" : `<br><small class="ayuda">QR sin abrir</small>`}</td>
           <td style="min-width:110px">${a.estado === "terminado" ? 100 : a.avance}%<div class="barra-avance"><i style="width:${a.estado === "terminado" ? 100 : a.avance}%"></i></div></td>
           <td><small>${SCI.hace(a.actualizado)}</small></td>

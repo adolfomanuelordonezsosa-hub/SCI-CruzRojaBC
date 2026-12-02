@@ -254,21 +254,28 @@ const OrgSCI = (() => {
   // Qué persona del organigrama queda como responsable de cada formulario de
   // cada área (misma regla que el servidor: config/areasSci.js)
   function planFormularios(nodos) {
+    const activos = nodos.filter((n) => personaActual(n) && MAPA[n.codigo]);
     const porCodigo = {};
-    for (const n of nodos) if (personaActual(n)) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
-    const activa = (sec) => sec === "Mando" || nodos.some((n) => personaActual(n) && MAPA[n.codigo] && MAPA[n.codigo].seccion === sec);
+    for (const n of activos) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
+    const activa = (sec) => sec === "Mando" || activos.some((n) => MAPA[n.codigo].seccion === sec);
+    const tieneEquipo = (sec) => activos.some((n) => MAPA[n.codigo].seccion === sec && MAPA[n.codigo].tipo !== "Sección");
     const salida = [];
     for (const a of ORG.areas || []) for (const f of a.formularios) {
       let nodo = null;
       for (const c of f.puestos) if (porCodigo[c]) { nodo = porCodigo[c][0]; break; }
       const obligatorio = (ORG.obligatorios || []).includes(f.formulario);
       if (!nodo && obligatorio && porCodigo.CI) nodo = porCodigo.CI[0];
-      // La bitácora del área: si no está el Jefe, la lleva quien sí esté en esa área
-      if (!nodo && f.formulario === "SCI-214") {
-        const delArea = nodos.filter((n) => personaActual(n) && MAPA[n.codigo] && MAPA[n.codigo].seccion === a.seccion).sort((x, y) => MAPA[x.codigo].nivel - MAPA[y.codigo].nivel);
-        nodo = delArea[0] || null;
-      }
+      if (!nodo && f.formulario === "SCI-221" && !tieneEquipo(a.seccion)) nodo = porCodigo.JSP ? porCodigo.JSP[0] : null;
+      if (f.formulario === "SCI-214") { if (a.seccion === "Mando" || !nodo || tieneEquipo(a.seccion)) continue; }
       salida.push({ area: a.titulo, seccion: a.seccion, formulario: f.formulario, nodo, obligatorio, activa: activa(a.seccion) });
+    }
+    const tituloDe = (sec) => ((ORG.areas || []).find((x) => x.seccion === sec) || {}).titulo || sec;
+    for (const n of activos) {
+      const pos = MAPA[n.codigo];
+      if (pos.tipo === "Mando" || pos.tipo === "Staff de Comando" || pos.tipo === "Sección") continue;
+      const base = { area: tituloDe(pos.seccion), seccion: pos.seccion, nodo: n, obligatorio: false, activa: true };
+      if (["RAMA", "DIV", "GRP", "FT"].includes(n.codigo)) salida.push({ ...base, formulario: "SCI-204" });
+      salida.push({ ...base, formulario: "SCI-214" });
     }
     return salida;
   }

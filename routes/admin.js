@@ -16,6 +16,7 @@ const mongoose = require("mongoose");
 const { obtenerOrganigrama, mapaPosiciones, personaActual, planFormularios } = require("../utils/organigrama");
 const { aplicarPlan, construirNodos } = require("./organigrama");
 const { organigramaDeDelegacion } = require("./plantillas");
+const { VERIFICA } = require("../config/areasSci");
 const CARPETA_SCI = path.join(__dirname, "..", "uploads", "sci");
 const { procesarPadron, clave: claveNombre } = require("../utils/personalCsv");
 
@@ -66,6 +67,7 @@ function resumenAsignacion(a, req, incluirDatos = false) {
     titulo: f ? f.titulo : a.formulario,
     seccion: f ? f.seccion : "",
     etiqueta: a.etiqueta,
+    verifica: a.verifica || "",
     responsable: a.responsable,
     estado: a.estado,
     avance: a.avance,
@@ -98,8 +100,9 @@ function resumenIncidente(inc, req) {
   };
 }
 
-function nuevaAsignacion({ formulario, etiqueta, responsable, nodoOrganigrama, area }) {
+function nuevaAsignacion({ formulario, etiqueta, responsable, nodoOrganigrama, area, verifica }) {
   return {
+    verifica: String(verifica !== undefined ? verifica : VERIFICA[formulario] || "").slice(0, 300),
     _id: new mongoose.Types.ObjectId(),
     nodoOrganigrama: String(nodoOrganigrama || ""),
     area: String(area || "").slice(0, 80),
@@ -192,8 +195,9 @@ router.post("/incidentes", async (req, res, next) => {
       const pos = it.nodo ? mapa[it.nodo.codigo] : null;
       asignaciones.push(nuevaAsignacion({
         formulario: it.formulario,
-        etiqueta: def.multiple ? it.area : "",
+        etiqueta: it.etiqueta || (def.multiple ? it.area : ""),
         area: it.area,
+        verifica: it.verifica,
         responsable: { nombre: persona?.nombre || "", telefono: persona?.telefono || "", posicion: pos ? pos.nombre + (it.nodo.etiqueta ? ` — ${it.nodo.etiqueta}` : "") : "" },
         nodoOrganigrama: it.nodo ? String(it.nodo._id) : "",
       }));
@@ -204,10 +208,12 @@ router.post("/incidentes", async (req, res, next) => {
       .map((d) => ({ nombre: String(d.nombre || "").trim().slice(0, 80), supervisor: String(d.supervisor || "").trim().slice(0, 150), telefono: String(d.telefono || "").trim().slice(0, 40) }))
       .filter((d) => d.nombre);
     if (divisiones.length && !seccionesOcultas.includes("Operaciones")) {
-      const hayJSO = nodos.some((n) => n.codigo === "JSO");
+      const nodoJSO = nodos.find((n) => n.codigo === "JSO");
+      const hayJSO = !!nodoJSO;
+      // Con divisiones, el Jefe de Operaciones conserva su SCI-204 pero ya no lleva bitácora propia
       for (let i = asignaciones.length - 1; i >= 0; i--) {
         const a = asignaciones[i];
-        if (a.formulario === "SCI-204" || (a.formulario === "SCI-214" && a.area === "Sección de Operaciones")) asignaciones.splice(i, 1);
+        if (a.formulario === "SCI-214" && nodoJSO && a.nodoOrganigrama === String(nodoJSO._id)) asignaciones.splice(i, 1);
       }
       for (const d of divisiones) {
         const nodo = { _id: new mongoose.Types.ObjectId(), codigo: "DIV", etiqueta: d.nombre, padreNodo: hayJSO ? "pos:JSO" : "", personas: d.supervisor ? [{ nombre: d.supervisor, telefono: d.telefono, rol: "Titular" }] : [], notas: "" };

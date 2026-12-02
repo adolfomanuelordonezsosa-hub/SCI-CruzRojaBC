@@ -17,6 +17,7 @@ const asignacionSchema = new mongoose.Schema(
     },
     token: { type: String, required: true, index: true },
     nodoOrganigrama: { type: String, default: "" }, // nodo del organigrama al que está ligada
+    verifica: { type: String, default: "" },        // quién revisa / aprueba este formulario (tabla de uso de formularios)
     area: { type: String, default: "" },            // área/sección dueña del formulario (ej. "Sección de Planificación")
     periodo: { type: Number, default: 1 },          // periodo operacional al que pertenece (202, 204, 205, 206, 214)
     datos: { type: mongoose.Schema.Types.Mixed, default: {} },

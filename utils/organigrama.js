@@ -3,7 +3,7 @@
 // integrado (config/organigramaBase.js), que es idéntico al script SQL.
 const Catalogo = require("../models/Catalogo");
 const BASE = require("../config/organigramaBase");
-const { AREAS_SCI, OBLIGATORIOS } = require("../config/areasSci");
+const { AREAS_SCI, OBLIGATORIOS, VERIFICA, CODIGOS_204 } = require("../config/areasSci");
 
 // Nombre oficial del responsable según su nivel (NOM-010), por si el
 // organigrama llega de SQL Server sin ese dato.
@@ -126,9 +126,12 @@ function arbolIncidente(org, nodos = []) {
 // cada área (ver config/areasSci.js). Igual que en la pantalla de crear.
 function planFormularios(org, nodos = []) {
   const mapa = mapaPosiciones(org);
+  const activos = nodos.filter((n) => personaActual(n) && mapa[n.codigo]);
   const porCodigo = {};
-  for (const n of nodos) if (personaActual(n)) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
-  const activa = (seccion) => seccion === "Mando" || nodos.some((n) => personaActual(n) && mapa[n.codigo] && mapa[n.codigo].seccion === seccion);
+  for (const n of activos) (porCodigo[n.codigo] = porCodigo[n.codigo] || []).push(n);
+  const activa = (seccion) => seccion === "Mando" || activos.some((n) => mapa[n.codigo].seccion === seccion);
+  // Un Jefe de Sección solo lleva bitácora si nadie más trabaja en su sección
+  const tieneEquipo = (seccion) => activos.some((n) => mapa[n.codigo].seccion === seccion && mapa[n.codigo].tipo !== "Sección");
   const salida = [];
   for (const a of AREAS_SCI) {
     for (const f of a.formularios) {
@@ -136,13 +139,27 @@ function planFormularios(org, nodos = []) {
       for (const c of f.puestos) if (porCodigo[c]) { nodo = porCodigo[c][0]; break; }
       const obligatorio = OBLIGATORIOS.includes(f.formulario);
       if (!nodo && obligatorio && porCodigo.CI) nodo = porCodigo.CI[0];
-      // La bitácora del área: si no está el Jefe, la lleva quien sí esté en esa área
-      if (!nodo && f.formulario === "SCI-214") {
-        const delArea = nodos.filter((n) => personaActual(n) && mapa[n.codigo] && mapa[n.codigo].seccion === a.seccion).sort((x, y) => mapa[x.codigo].nivel - mapa[y.codigo].nivel);
-        nodo = delArea[0] || null;
+      // SCI-221: si nadie más trabaja en la sección, lo prepara su Jefe (una sola persona hace todo)
+      if (!nodo && f.formulario === "SCI-221" && !tieneEquipo(a.seccion)) nodo = porCodigo.JSP ? porCodigo.JSP[0] : null;
+      if (f.formulario === "SCI-214") {
+        if (a.seccion === "Mando") continue;
+        if (!nodo) continue;               // sin Jefe: la llevan los puestos de abajo (más adelante)
+        if (tieneEquipo(a.seccion)) continue;
       }
-      salida.push({ area: a.titulo, seccion: a.seccion, formulario: f.formulario, nodo, obligatorio, activa: activa(a.seccion) });
+      salida.push({ area: a.titulo, seccion: a.seccion, formulario: f.formulario, nodo, obligatorio, activa: activa(a.seccion), verifica: VERIFICA[f.formulario] || "" });
     }
+  }
+  // Puestos de abajo: cada uno lleva su bitácora (SCI-214) y, si es Rama / División /
+  // Grupo / Fuerza de Tarea, también su propio SCI-204. El CI, los Oficiales y los
+  // Jefes de Sección no llevan bitácora.
+  const titulo = (sec) => (AREAS_SCI.find((x) => x.seccion === sec) || {}).titulo || sec;
+  for (const n of activos) {
+    const pos = mapa[n.codigo];
+    if (pos.tipo === "Mando" || pos.tipo === "Staff de Comando" || pos.tipo === "Sección") continue;
+    const etiqueta = pos.nombre + (n.etiqueta ? ` — ${n.etiqueta}` : "");
+    const base = { area: titulo(pos.seccion), seccion: pos.seccion, nodo: n, obligatorio: false, activa: true, dinamico: true, etiqueta };
+    if (CODIGOS_204.includes(n.codigo)) salida.push({ ...base, formulario: "SCI-204", verifica: VERIFICA["SCI-204"] });
+    salida.push({ ...base, formulario: "SCI-214", verifica: "" });
   }
   return salida;
 }
